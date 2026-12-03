@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.3] - 2026-11-29
+
+- Fix the local login page (`./login/local`) returning a server error because a template
+  tag was split across two lines (#113)
+
 ## [0.2.2] - 2026-09-16
 
 - Fix subjects view not working due to a JavaScript syntax error (extra parenthesis)
