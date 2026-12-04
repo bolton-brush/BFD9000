@@ -5,6 +5,9 @@
 - Fix subject selection in Create Record and subject and record links when BFD9000 is
   served under `/bfd9000/`. Inserting an ID into a URL now leaves the deployment prefix
   unchanged (#115).
+- Fix image publishing for annotated release tags. The `v0.2.3` image was never
+  published for this reason, so 0.2.3 is skipped and its login page fix ships in this
+  release (#119).
 
 ## [0.2.3] - 2026-11-29
 
