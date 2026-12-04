@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.4] - 2026-12-04
+
+- Fix subject selection in Create Record and subject and record links when BFD9000 is
+  served under `/bfd9000/`. Inserting an ID into a URL now leaves the deployment prefix
+  unchanged (#115).
+
 ## [0.2.3] - 2026-11-29
 
 - Fix the local login page (`./login/local`) returning a server error because a template

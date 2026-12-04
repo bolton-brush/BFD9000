@@ -693,18 +693,19 @@ script:
 </script>
 ```
 
-For parameterized routes, reverse the URL with a placeholder PK and substitute the real
-value in JavaScript:
+For routes that put a numeric ID in its own path segment, reverse the URL with `0` as
+that ID. Replace the whole `/0/` segment in JavaScript so digits in the deployment
+prefix are left unchanged:
 
 ```html
 <script>
-  const url = "{% url 'archive:api:encounter-detail' pk='0' %}".replace('0', encounterId);
+  const url = "{% url 'archive:api:encounter-detail' pk='0' %}".replace('/0/', `/${encounterId}/`);
 </script>
 ```
 
-This keeps URL generation in one place (Django's URLconf), so endpoint moves, namespace
-changes, and subpath deployments (`DJANGO_FORCE_SCRIPT_NAME`) do not silently break
-client-side requests.
+For example, with the `/bfd9000` prefix and encounter ID `42`, the result is
+`/bfd9000/api/encounters/42/`. Do not replace the first `0` in the URL: that would
+change the prefix instead of the encounter ID.
 
 ______________________________________________________________________
 
