@@ -7,6 +7,7 @@
 - Encrypt endpoint credentials entered in Django admin without displaying saved values
   (#47)
 - Add a physical record detail page with links to the subject and encounter (#83)
+- Clarify that both record lists search by the start of the record identifier (#111)
 
 ## [0.2.3] - 2026-11-29
 
