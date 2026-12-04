@@ -75,6 +75,11 @@
                         Physical
                     </a>
                 </li>
+                {% if user.is_active and user.is_staff %}
+                    <li>
+                        <a href="{% url 'admin:index' %}">Settings</a>
+                    </li>
+                {% endif %}
                 <script>
                 // Highlight active navigation item based on current path, after stripping script_name prefix
                 document.addEventListener("DOMContentLoaded", () => {

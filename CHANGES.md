@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Make the subject's digital record API read-only (#29)
+- Add a Settings link to Django admin for active staff users (#74)
 
 ## [0.2.3] - 2026-11-29
 
