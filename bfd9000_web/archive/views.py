@@ -692,6 +692,25 @@ def physical_records(request: Request) -> HttpResponse:
 
 
 @login_required
+def physical_record_detail(request: Request, pk: int) -> HttpResponse:
+    """Render the physical artifact and all its recorded storage locations.
+
+    Returns:
+        The physical record detail page.
+
+    """
+    record = get_object_or_404(
+        PhysicalRecord.objects.select_related(
+            "encounter__subject", "record_type", "device"
+        ).prefetch_related(
+            "encounter__subject__identifiers", "identifiers", "locations"
+        ),
+        pk=pk,
+    )
+    return render(request, "archive/physical_record_detail.dj.html", {"record": record})
+
+
+@login_required
 def record_detail(request: Request, record_id: str) -> HttpResponse:
     """Render the record detail page.
 

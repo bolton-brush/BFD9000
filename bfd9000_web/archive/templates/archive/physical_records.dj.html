@@ -109,8 +109,12 @@
                 const row = document.createElement("tr");
 
                 const idCell = document.createElement("td");
-                idCell.textContent = record.identifier_str || "-";
                 idCell.classList.add("font-mono");
+                const detailLink = document.createElement("a");
+                detailLink.className = "link link-primary";
+                detailLink.href = "{% url 'archive:physical_record_detail' pk=0 %}".replace(/\/0\/$/, `/${record.id}/`);
+                detailLink.textContent = record.identifier_str || "-";
+                idCell.appendChild(detailLink);
 
                 const recordType = document.createElement("td");
                 recordType.textContent =
