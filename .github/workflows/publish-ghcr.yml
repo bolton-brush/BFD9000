@@ -40,7 +40,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Fetch all git tags
-        run: git fetch --prune --tags
+        # --force: the checkout step creates the pushed tag as a lightweight tag, and
+        # without --force the fetch refuses to replace it with an annotated release tag.
+        run: git fetch --prune --tags --force
       - name: Check if this is the newest SemVer tag
         id: semver_check
         run: |
