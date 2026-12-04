@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+- Make the subject's digital record API read-only (#29)
+- Add a Settings link to Django admin for active staff users (#74)
+- Encrypt endpoint credentials entered in Django admin without displaying saved values
+  (#47)
+- Add a physical record detail page with links to the subject and encounter (#83)
+- Clarify that both record lists search by the start of the record identifier (#111)
+
 ## [0.2.3] - 2026-11-29
 
 - Fix the local login page (`./login/local`) returning a server error because a template

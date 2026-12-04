@@ -39,7 +39,7 @@ subjects_router.register(
     r"encounters", views.EncounterViewSet, basename="subject-encounters"
 )
 subjects_router.register(
-    r"records", views.DigitalRecordViewSet, basename="subject-records"
+    r"records", views.SubjectDigitalRecordViewSet, basename="subject-records"
 )
 subjects_router.register(
     r"physical-records",

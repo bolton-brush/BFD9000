@@ -1,15 +1,17 @@
-"""Compile project-owned Django templates without rendering them."""
+"""Check Django template syntax and rendered search guidance."""
 
 from __future__ import annotations
 
 from pathlib import Path
 from site import getsitepackages
 
+from BFD9000.conf import AuthUser
 from BFD9000.settings import BASE_DIR
 from django.apps import apps
 from django.template import engines
 from django.template.backends.django import DjangoTemplates
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 
 
 def _project_template_dirs(backend: DjangoTemplates) -> set[Path]:
@@ -64,3 +66,27 @@ class ProjectTemplateTests(SimpleTestCase):
                     )
 
         self.assertTrue(found_template, "No project Django templates were found.")
+
+
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    },
+)
+class RecordSearchTemplateTests(TestCase):
+    """Check search guidance on the digital and physical record lists."""
+
+    def test_record_search_describes_identifier_prefix(self) -> None:
+        """The search input and its tooltip both describe prefix matching."""
+        self.client.force_login(AuthUser.objects.create_user(username="reader"))
+        for route in ("archive:physical_records", "archive:records"):
+            with self.subTest(route=route):
+                reply = self.client.get(reverse(route))
+                self.assertEqual(reply.status_code, 200)
+                page = reply.content.decode()
+                self.assertIn('placeholder="Search by record identifier prefix"', page)
+                self.assertIn("Search matches the start of record identifiers", page)
+                self.assertIn("attachSearchTooltip();", page)
