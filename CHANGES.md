@@ -4,6 +4,8 @@
 
 - Make the subject's digital record API read-only (#29)
 - Add a Settings link to Django admin for active staff users (#74)
+- Encrypt endpoint credentials entered in Django admin without displaying saved values
+  (#47)
 
 ## [0.2.3] - 2026-11-29
 

@@ -75,6 +75,7 @@ DEBUG = _read_secret("DEBUG", "True") == "True"
 SECRET_KEY = _read_secret(
     "SECRET_KEY", "django-insecure-+6m#s88j*)qb+a%2s%cw31e2k04um&*a-fk!jgcpl3849(w4sm"
 )
+ENDPOINT_CREDENTIALS_KEY = _read_secret("ENDPOINT_CREDENTIALS_KEY")
 
 # Box.com Configuration
 BOX_DEVELOPER_TOKEN = _read_secret("BOX_DEVELOPER_TOKEN")
