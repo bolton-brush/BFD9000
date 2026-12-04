@@ -1,5 +1,9 @@
 # Changelog
 
+## [Unreleased]
+
+- Make the subject's digital record API read-only (#29)
+
 ## [0.2.3] - 2026-11-29
 
 - Fix the local login page (`./login/local`) returning a server error because a template

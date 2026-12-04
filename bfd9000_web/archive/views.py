@@ -83,10 +83,16 @@ from .serializers import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from datetime import date
 
     from BFD9000.conf import AuthUser, settings  # noqa: TC004
+    from django.db.models import Manager
     from django.db.models.fields.files import FieldFile, ImageFieldFile
+    from rest_framework.generics import BaseFilterProtocol
+    from rest_framework.permissions import (
+        _PermissionClass,  # pyright: ignore[reportPrivateUsage]
+    )
     from rest_framework.request import Request
     from rest_framework.views import APIView
 
@@ -435,8 +441,7 @@ class PhysicalRecordViewSet(viewsets.ModelViewSet[PhysicalRecord]):  # pyright: 
         return qs
 
 
-@final
-class DigitalRecordViewSet(viewsets.ModelViewSet[DigitalRecord]):  # pyright: ignore[reportUninitializedInstanceVariable]
+class DigitalRecordViewSet(viewsets.ModelViewSet[DigitalRecord]):
     """ViewSet for DigitalRecord model.
 
     Manages the high-level digital record entries
@@ -444,22 +449,31 @@ class DigitalRecordViewSet(viewsets.ModelViewSet[DigitalRecord]):  # pyright: ig
     Supports file uploads via a specialized serializer.
     """
 
-    permission_classes = (RecordPermission,)
-    queryset = DigitalRecord.objects.select_related(
-        "series__imaging_study__encounter",
-        "series__modality",
-        "record_type",
-        "physical_record",
-        "device",
-    ).prefetch_related(
-        "series__imaging_study__encounter__subject__identifiers",
-        "archive_locations__endpoint",
-        "identifiers",
+    permission_classes: Sequence[_PermissionClass] = (RecordPermission,)
+    queryset: QuerySet[DigitalRecord] | Manager[DigitalRecord] | None = (
+        DigitalRecord.objects.select_related(
+            "series__imaging_study__encounter",
+            "series__modality",
+            "record_type",
+            "physical_record",
+            "device",
+        ).prefetch_related(
+            "series__imaging_study__encounter__subject__identifiers",
+            "archive_locations__endpoint",
+            "identifiers",
+        )
     )
-    serializer_class = DigitalRecordSerializer
-    filterset_class = DigitalRecordFilter
-    filter_backends = (BoltonRecordSearchFilter, filters.OrderingFilter)
-    search_fields = ("^identifiers__value",)
+    serializer_class: type[serializers.BaseSerializer[DigitalRecord]] | None = (
+        DigitalRecordSerializer
+    )
+    filterset_class: type[DigitalRecordFilter] = DigitalRecordFilter
+    filter_backends: Sequence[
+        type[filters.BaseFilterBackend | BaseFilterProtocol[DigitalRecord]]
+    ] = (
+        BoltonRecordSearchFilter,
+        filters.OrderingFilter,
+    )
+    search_fields: Sequence[str] = ("^identifiers__value",)
 
     @override
     def get_serializer_class(self) -> type[serializers.Serializer[DigitalRecord]]:
@@ -573,6 +587,13 @@ class DigitalRecordViewSet(viewsets.ModelViewSet[DigitalRecord]):  # pyright: ig
         """
         del request, pk, kwargs
         return Response({"error": "DICOM download not implemented"}, status=404)
+
+
+@final
+class SubjectDigitalRecordViewSet(DigitalRecordViewSet):  # pyright: ignore[reportUninitializedInstanceVariable]
+    """Expose digital record history without writes on the subject route."""
+
+    http_method_names: Sequence[str] = ("get", "head", "options")
 
 
 @login_required
