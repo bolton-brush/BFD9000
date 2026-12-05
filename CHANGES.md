@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.0] - Unreleased
 
 - Make the subject's digital record API read-only (#29)
 - Add a Settings link to Django admin for active staff users (#74)
@@ -8,6 +8,12 @@
   (#47)
 - Add a physical record detail page with links to the subject and encounter (#83)
 - Clarify that both record lists search by the start of the record identifier (#111)
+- Fix subject selection in Create Record and subject and record links when BFD9000 is
+  served under `/bfd9000/`. Inserting an ID into a URL now leaves the deployment prefix
+  unchanged (#115).
+- Run tests before image publishing and fix fetching annotated release tags (#108,
+  #119). The `v0.2.3` image was not published; this release includes its local login
+  page fix.
 
 ## [0.2.3] - 2026-11-29
 

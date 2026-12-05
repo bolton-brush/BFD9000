@@ -682,10 +682,9 @@ Polling recommended interval: 1-2 seconds during active operations
 
 ### Client-side URL Construction
 
-Frontend code served by Django **must not** hard-code or hand-assemble API URLs in
-JavaScript (e.g. `'/api/records/'`, `` `${BASE_URL}/xray-info` ``). URLs must be
-reversed server-side with the Django `{% url %}` template tag and injected into the
-script:
+Frontend code served by Django **must not** hard-code API paths in JavaScript. Generate
+URLs from Django's named routes so Django supplies the route and deployment prefix. When
+the route arguments are known at render time, pass them directly to `{% url %}`:
 
 ```html
 <script>
@@ -693,18 +692,27 @@ script:
 </script>
 ```
 
-For parameterized routes, reverse the URL with a placeholder PK and substitute the real
-value in JavaScript:
+Some IDs become known only in the browser, such as when a user selects a subject after
+Create Record has rendered. For new code, have Django generate the complete URL with the
+real ID and return it in the API response. For example, the subject search response can
+include the physical-records URL for each result, so the browser can follow it without
+knowing the route structure.
+
+Keep the placeholder only in existing code where the API response does not supply a URL
+and changing the response is out of scope. Django still supplies the route and
+deployment prefix. The route must put the numeric ID in its own path segment. Reverse
+with `0` as the ID and replace the whole `/0/` segment in JavaScript. The placeholder
+must be the only `/0/` segment in the URL:
 
 ```html
 <script>
-  const url = "{% url 'archive:api:encounter-detail' pk='0' %}".replace('0', encounterId);
+  const url = "{% url 'archive:api:encounter-detail' pk='0' %}".replace('/0/', `/${encounterId}/`);
 </script>
 ```
 
-This keeps URL generation in one place (Django's URLconf), so endpoint moves, namespace
-changes, and subpath deployments (`DJANGO_FORCE_SCRIPT_NAME`) do not silently break
-client-side requests.
+For example, with the `/bfd9000` prefix and encounter ID `42`, the result is
+`/bfd9000/api/encounters/42/`. Do not replace the first `0` in the URL: that would
+change the prefix instead of the encounter ID.
 
 ______________________________________________________________________
 
