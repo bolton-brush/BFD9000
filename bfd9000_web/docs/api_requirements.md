@@ -329,13 +329,12 @@ ______________________________________________________________________
 - **Endpoint**: `GET /api/subjects/{subject_id}/records/`
 
 - **Read-only exception**: Subject-nested digital-record list and detail routes
-  (`/api/subjects/{subject_id}/records/` and
-  `/api/subjects/{subject_id}/records/{id}/`) allow only `GET`, `HEAD`, and `OPTIONS`.
-  They reject writes; this restriction does not make all digital-record routes
-  read-only. For authorized writes, create records through
-  `POST /api/encounters/{encounter_id}/records/` (section 5.1), and update or delete
-  them through `PATCH /api/records/{id}/` or `DELETE /api/records/{id}/` (sections 5.3
-  and 5.4). Existing permissions and validation still apply.
+  (`/api/subjects/{subject_id}/records/` and `/api/subjects/{subject_id}/records/{id}/`)
+  allow only `GET`, `HEAD`, and `OPTIONS`. They reject writes; this restriction does not
+  make all digital-record routes read-only. For authorized writes, create records
+  through `POST /api/encounters/{encounter_id}/records/` (section 5.1), and update or
+  delete them through `PATCH /api/records/{id}/` or `DELETE /api/records/{id}/`
+  (sections 5.3 and 5.4). Existing permissions and validation still apply.
 
 - **Query Parameters**:
 
