@@ -3,13 +3,20 @@
 This folder contains collection architecture plans and logbooks (Jupyter notebooks)
 about experiments related to digitizing the Bolton-Brush Collection.
 
-## Collection plans
+## Collection architecture and delivery
 
-- [DICOM-first collection management in Box](architecture/dicom-migration-plan.md): the
-  agreed phase-1 end state for curators and scanning staff.
-- [Research access and public website: ideas and open decisions](architecture/research-directions.md):
-  possible research delivery, image presentation and public website directions, with
-  uncertainties preserved rather than treated as committed later phases.
+Start with [Collection components and delivery milestones](architecture/README.md).
+
+- **Components:** [data import](architecture/data-import.md),
+  [data acquisition](architecture/data-acquisition.md) and
+  [data consumption](architecture/data-consumption.md).
+- **Shared contract:** [record and storage rules](architecture/record-storage.md).
+- **Milestones:**
+  [automated, faster and less error-prone scanning](architecture/milestone-1.md) and
+  [facilitate data consumption](architecture/milestone-2.md).
+
+The component documents own ongoing behavior and design questions. The milestone
+documents describe delivery outcomes, not a phase-by-phase technical pipeline.
 
 ## AutoSplit Logbook
 
