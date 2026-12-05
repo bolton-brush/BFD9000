@@ -6,14 +6,15 @@
 - Add a Settings link to Django admin for active staff users (#74)
 - Encrypt endpoint credentials entered in Django admin without displaying saved values
   (#47)
-- Add a physical record detail page with links to the subject and encounter (#83)
+- Add a physical record detail page with links to the subject and encounter API (#83)
 - Clarify that both record lists search by the start of the record identifier (#111)
 - Fix subject selection in Create Record and subject and record links when BFD9000 is
   served under `/bfd9000/`. Inserting an ID into a URL now leaves the deployment prefix
   unchanged (#115).
 - Run tests before image publishing and fix fetching annotated release tags (#108,
-  #119). The `v0.2.3` image was not published; this release includes its local login
-  page fix.
+  #119). The local login page fix already exists in 0.2.3's source history, but that
+  version's image publication failed. This unreleased candidate retains the existing
+  fix; no 0.3.0 image publication is claimed.
 
 ## [0.2.3] - 2026-11-29
 
