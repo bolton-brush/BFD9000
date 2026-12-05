@@ -1,7 +1,22 @@
 # Documentation
 
-This folder contains logbooks (Jupyter notebooks) about various experiments and tests
-related to the processes of converting the Bolton-Brush Collection to digital format.
+This folder contains collection architecture plans and logbooks (Jupyter notebooks)
+about experiments related to digitizing the Bolton-Brush Collection.
+
+## Collection architecture and delivery
+
+Start with [Collection components and delivery milestones](architecture/README.md).
+
+- **Components:** [data import](architecture/data-import.md),
+  [data acquisition](architecture/data-acquisition.md) and
+  [data consumption](architecture/data-consumption.md).
+- **Shared contract:** [record and storage rules](architecture/record-storage.md).
+- **Milestones:**
+  [automated, faster and less error-prone scanning](architecture/milestone-1.md) and
+  [facilitate data consumption](architecture/milestone-2.md).
+
+The component documents own ongoing behavior and design questions. The milestone
+documents describe delivery outcomes, not a phase-by-phase technical pipeline.
 
 ## AutoSplit Logbook
 
