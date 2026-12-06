@@ -104,19 +104,25 @@ class BoxStorageBackend(StorageBackend[Path, int]):
         wanted_item_type = (
             FolderBaseTypeField.FOLDER if is_folder else FileBaseTypeField.FILE
         )
-        found_item = next(
-            (
-                item
-                for item in items.entries or []
-                if item.name == name and item.type == wanted_item_type
-            ),
-            None,
-        )
-        if found_item:
-            return _ItemData(
-                id=found_item.id, name=found_item.name, is_folder=is_folder
+        while True:
+            found_item = next(
+                (
+                    item
+                    for item in items.entries or []
+                    if item.name == name and item.type == wanted_item_type
+                ),
+                None,
             )
-        return None
+            if found_item:
+                return _ItemData(
+                    id=found_item.id, name=found_item.name, is_folder=is_folder
+                )
+            if not isinstance(items.total_count, int) or not items.entries:
+                return None
+            offset = (items.offset or 0) + len(items.entries)
+            if offset >= items.total_count:
+                return None
+            items = client.folders.get_folder_items(parent_id, offset=offset)
 
     @staticmethod
     def _mkdir(client: BoxClient, parent_id: str, name: str) -> _ItemData:

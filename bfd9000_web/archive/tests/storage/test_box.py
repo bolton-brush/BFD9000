@@ -134,6 +134,31 @@ class TestBoxStorageBackend(unittest.TestCase):  # noqa: PLR0904
         )
         self.assertEqual(res.id, "target_folder_id")
 
+    def test_exact_path_reads_later_listing_pages(self) -> None:
+        """An exact file name may occur after the first Box folder page."""
+        self.mock_client.folders.get_folder_items.side_effect = [
+            MagicMock(
+                entries=[File(id="other", name="other.csv")],
+                total_count=2,
+                offset=0,
+                limit=1,
+            ),
+            MagicMock(
+                entries=[File(id="wanted", name="wanted.csv")],
+                total_count=2,
+                offset=1,
+                limit=1,
+            ),
+        ]
+        result = self.backend._resolve_path_to_id(
+            self.mock_client, Path("wanted.csv"), is_folder=False
+        )
+        self.assertEqual(result.id, "wanted")
+        self.mock_client.folders.get_folder_items.assert_any_call(
+            self.root_folder_id, offset=1
+        )
+        self.mock_client.folders.create_folder.assert_not_called()
+
     def test_get_item_cached(self) -> None:
         """Verifies LRUCache handles identical lookup without repeating API requests."""
         mock_item = MagicMock(
