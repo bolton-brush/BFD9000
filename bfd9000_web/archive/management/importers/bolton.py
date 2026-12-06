@@ -5,11 +5,14 @@ from __future__ import annotations
 import csv
 from dataclasses import dataclass
 from pathlib import Path
-from typing import final
+from typing import TYPE_CHECKING, final
+
+# Only the exception class is imported; XML parsing remains in openpyxl.
+from xml.etree.ElementTree import ParseError  # noqa: S405
 
 import openpyxl
 from django.core.management.base import CommandError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from archive.constants import (
     SYSTEM_IDENTIFIER_BOLTON_SUBJECT,
@@ -21,7 +24,12 @@ from archive.management.importers.base import (
     Stringable,
     Writeable,
 )
-from archive.models import Coding, Encounter, Subject
+from archive.models import BoltonTimepointMapping, Coding, Encounter, Subject
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+_KEY_MAX_LENGTH = 128
 
 
 @dataclass
@@ -46,6 +54,7 @@ class BoltonImporter(BaseImporter):
         stderr: Writeable,
         timepoints_file: str | None = None,
         skip_timepoints: bool = False,
+        source_key: str = "bolton",
     ) -> None:
         """Initializes the Bolton Data Importer"""
         super().__init__(
@@ -53,6 +62,7 @@ class BoltonImporter(BaseImporter):
         )
         self.timepoints_file: str | None = timepoints_file
         self.skip_timepoints = skip_timepoints
+        self.source_key = source_key
 
     def run(self, file_path: Path) -> None:
         """Execute the Bolton import from the provided workbook path.
@@ -61,74 +71,80 @@ class BoltonImporter(BaseImporter):
             CommandError: If reading the excel file has any issues
 
         """
+        self._validate_namespace()
         if not file_path.exists():
             raise CommandError(f"File not found: {file_path}")
 
-        class_codes = self._build_class_codes()
-        coding_cache = self._load_coding_cache()
-
-        wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
         try:
-            if "Sheet1" not in wb.sheetnames:
-                raise CommandError("Expected Sheet1 in workbook")
-
-            ws = wb["Sheet1"]
-            rows = ws.iter_rows(min_row=1, values_only=True)
-            header = next(rows, None)
-            if not header:
-                raise CommandError("Missing header row")
-
-            index = self._build_header_index(header)
-            stats = BoltonStats()
-
-            if self.dry_run:
-                self.stdout.write("Dry run enabled: no database writes will occur.")
-
-            with transaction.atomic():
-                procedure_code = self._get_or_create_procedure()
-                for row in rows:
-                    if not row or all(cell is None for cell in row):
-                        continue
-                    try:
-                        self._import_row(row, index, class_codes, coding_cache, stats)
-                    except CommandError as exc:
-                        stats.rows_skipped += 1
-                        self.stderr.write(str(exc))
-
-                # Optionally import timepoints CSV
-                # (generates Encounter rows per subject/timepoint)
-                if not self.skip_timepoints:
-                    if self.timepoints_file:
-                        csv_path = Path(self.timepoints_file).expanduser().resolve()
-                    else:
-                        csv_path = (
-                            Path(__file__).resolve().parents[3]
-                            / "docs"
-                            / "collections_data"
-                            / "BoltonTimepoints2.csv"
-                        )
-                    try:
-                        self._import_timepoints(csv_path, stats, procedure_code)
-                    except CommandError as exc:
-                        # Non-fatal for import: report and continue
-                        stats.rows_skipped += 1
-                        self.stderr.write(str(exc))
-
-                if self.dry_run:
-                    transaction.set_rollback(True)
-                    self.stdout.write("Dry run complete. Rolling back transaction.")
-                    self._print_summary(stats)
-                    return
-
-            self._print_summary(stats)
+            wb = openpyxl.load_workbook(file_path, read_only=True, data_only=True)
+        except Exception as exc:
+            raise CommandError("Could not read Bolton import source.") from exc
+        try:
+            self._import_workbook(wb)
+        except IntegrityError as exc:
+            raise CommandError(
+                "Bolton import database conflict; reconciliation required."
+            ) from exc
+        except (OSError, UnicodeError, csv.Error, ParseError) as exc:
+            raise CommandError("Could not read Bolton import source.") from exc
         finally:
             wb.close()
+
+    def _import_workbook(self, workbook: openpyxl.Workbook) -> None:
+        if "Sheet1" not in workbook.sheetnames:
+            raise CommandError("Expected Sheet1 in workbook")
+        rows = workbook["Sheet1"].iter_rows(min_row=1, values_only=True)
+        header = next(rows, None)
+        if not header:
+            raise CommandError("Missing header row")
+        index = self._build_header_index(header)
+        stats = BoltonStats()
+        if self.dry_run:
+            self.stdout.write("Dry run enabled: no database writes will occur.")
+        with transaction.atomic():
+            procedure_code = self._get_or_create_procedure()
+            self._import_subject_rows(rows, index, stats)
+            if not self.skip_timepoints:
+                self._import_timepoints(self._timepoints_path(), stats, procedure_code)
+            if self.dry_run:
+                transaction.set_rollback(True)
+                self.stdout.write("Dry run complete. Rolling back transaction.")
+        self._print_summary(stats)
+
+    def _import_subject_rows(
+        self,
+        rows: Iterable[tuple[object, ...]],
+        index: dict[str, int],
+        stats: BoltonStats,
+    ) -> None:
+        class_codes = self._build_class_codes()
+        coding_cache = self._load_coding_cache()
+        for row in rows:
+            if row and any(cell is not None for cell in row):
+                self._import_row(row, index, class_codes, coding_cache, stats)
+
+    def _timepoints_path(self) -> Path:
+        if self.timepoints_file:
+            return Path(self.timepoints_file).expanduser().resolve()
+        return (
+            Path(__file__).resolve().parents[3]
+            / "docs"
+            / "collections_data"
+            / "BoltonTimepoints2.csv"
+        )
+
+    def _validate_namespace(self) -> None:
+        if not self.source_key.strip() or len(self.source_key) > _KEY_MAX_LENGTH:
+            raise CommandError(
+                "source-key must be nonblank and at most 128 characters."
+            )
 
     @staticmethod
     def _build_header_index(header: tuple[object, ...]) -> dict[str, int]:
         normalized = [
             str(value).strip().lower() if value is not None else "" for value in header
         ]
+        BoltonImporter._validate_unique_headers(normalized)
         required = [
             "collectionid",
             "subjectid",
@@ -142,6 +158,12 @@ class BoltonImporter(BaseImporter):
         if missing:
             raise CommandError(f"Missing required columns: {', '.join(missing)}")
         return {name: normalized.index(name) for name in required}
+
+    @staticmethod
+    def _validate_unique_headers(normalized: list[str]) -> None:
+        nonblank = [name for name in normalized if name]
+        if len(nonblank) != len(set(nonblank)):
+            raise CommandError("Duplicate Bolton source headers.")
 
     @staticmethod
     def _load_coding_cache() -> dict[tuple[str, str], Coding]:
@@ -189,9 +211,12 @@ class BoltonImporter(BaseImporter):
         brush_id = self._cell_str(row[index["brushid"]])
 
         if not collection_id or not subject_id or not birth_date or not sex_value:
-            raise CommandError(
-                f"Skipping row with missing required values: {subject_id}"
-            )
+            raise CommandError("Bolton subject row has missing required values.")
+
+        try:
+            normalized_birth_date = self._normalize_date(birth_date)
+        except CommandError as exc:
+            raise CommandError("Invalid Bolton subject birth date.") from exc
 
         collection = self._get_or_create_collection(collection_id)
 
@@ -206,34 +231,21 @@ class BoltonImporter(BaseImporter):
         if subject is None:
             subject = Subject.objects.create(
                 gender=self._map_gender(sex_value),
-                birth_date=self._normalize_date(birth_date),
+                birth_date=normalized_birth_date,
                 collection=collection,
                 ethnicity=ethnicity,
                 skeletal_pattern=skeletal,
             )
             stats.subjects_created += 1
         else:
-            updated = False
-            gender = self._map_gender(sex_value)
-            birth_date_value = self._normalize_date(birth_date)
-            if subject.gender != gender:
-                subject.gender = gender
-                updated = True
-            if subject.birth_date != birth_date_value:
-                subject.birth_date = birth_date_value
-                updated = True
-            if subject.collection_id is None:
-                subject.collection = collection
-                updated = True
-            if ethnicity and subject.ethnicity_id != ethnicity.id:
-                subject.ethnicity = ethnicity
-                updated = True
-            if skeletal and subject.skeletal_pattern_id != skeletal.id:
-                subject.skeletal_pattern = skeletal
-                updated = True
-            if updated:
-                subject.save()
-                stats.subjects_updated += 1
+            incoming = Subject(
+                gender=self._map_gender(sex_value),
+                birth_date=normalized_birth_date,
+                collection=collection,
+                ethnicity=ethnicity,
+                skeletal_pattern=skeletal,
+            )
+            self._update_subject(subject, incoming, stats)
 
         self._attach_identifier(
             subject,
@@ -252,25 +264,54 @@ class BoltonImporter(BaseImporter):
             )
 
     @staticmethod
+    def _update_subject(
+        subject: Subject, incoming: Subject, stats: BoltonStats
+    ) -> None:
+        updated = False
+        if subject.gender != incoming.gender:
+            subject.gender = incoming.gender
+            updated = True
+        if subject.birth_date != incoming.birth_date:
+            subject.birth_date = incoming.birth_date
+            updated = True
+        if subject.collection_id is None:
+            subject.collection = incoming.collection
+            updated = True
+        if incoming.ethnicity and subject.ethnicity_id != incoming.ethnicity_id:
+            subject.ethnicity = incoming.ethnicity
+            updated = True
+        if (
+            incoming.skeletal_pattern
+            and subject.skeletal_pattern_id != incoming.skeletal_pattern_id
+        ):
+            subject.skeletal_pattern = incoming.skeletal_pattern
+            updated = True
+        if updated:
+            subject.save()
+            stats.subjects_updated += 1
+
+    @staticmethod
     def _get_subject_by_identifier(value: str) -> Subject | None:
-        return (
+        subjects = list(
             Subject.objects.filter(
                 identifiers__system=SYSTEM_IDENTIFIER_BOLTON_SUBJECT,
                 identifiers__value=value,
-            )
-            .distinct()
-            .first()
+            ).distinct()[:2]
         )
+        if len(subjects) > 1:
+            raise CommandError("Ambiguous Bolton subject; reconciliation required.")
+        return subjects[0] if subjects else None
 
     def _import_timepoints(
         self, csv_path: Path, stats: BoltonStats, procedure_code: Coding
     ) -> None:
-        """Read the BoltonTimepoints2.csv and create Encounter objects per timepoint.
+        """Resolve Bolton CSV timepoints through durable encounter bindings.
 
         The CSV uses `subjectid` values that correspond to the Bolton identifier
         (system = SYSTEM_IDENTIFIER_BOLTON_SUBJECT). For each row we locate the
-        Subject by that identifier and create an Encounter with
-        `actual_period_start` populated from `timepointdate`.
+        Subject by that identifier and update its bound Encounter, or create one
+        when no binding or unbound legacy encounter exists. The CSV date replaces
+        `actual_period_start`; ambiguous legacy adoption is refused.
 
         Raises:
             CommandError: If there was an issue importing timepoints
@@ -280,11 +321,12 @@ class BoltonImporter(BaseImporter):
             raise CommandError(f"Timepoints CSV not found: {csv_path}")
 
         with csv_path.open(newline="", encoding="utf-8") as fh:
-            reader = csv.DictReader(fh)
+            reader = csv.DictReader(fh, strict=True)
             required = ["collectionid", "subjectid", "timepointnum", "timepointdate"]
             # Normalize fieldnames to lowercase so row access is consistent (#7)
             raw_fieldnames = reader.fieldnames or []
             normalized_fieldnames = [h.strip().lower() for h in raw_fieldnames]
+            self._validate_unique_headers(normalized_fieldnames)
             missing = [r for r in required if r not in normalized_fieldnames]
             if missing:
                 raise CommandError(
@@ -293,64 +335,92 @@ class BoltonImporter(BaseImporter):
             # Build a mapping from normalized key -> original key for DictReader rows
             key_map = dict(zip(normalized_fieldnames, raw_fieldnames, strict=False))
 
+            seen: set[tuple[str, str, str]] = set()
             for raw_row in reader:
+                self._validate_csv_row(raw_row)
                 # Normalize row keys to lowercase (#7)
                 row = {norm: raw_row[orig] for norm, orig in key_map.items()}
-                subject_id = self._cell_str(row.get("subjectid"))
+                key = tuple(self._cell_str(row.get(field)) for field in required[:3])
+                if not all(key):
+                    raise CommandError("Missing timepoint key; import rolled back.")
+                self._validate_key_length(key)
+                if key in seen:
+                    raise CommandError("Duplicate timepoint key; import rolled back.")
+                seen.add(key)
                 date_raw = row.get("timepointdate")
-                if not subject_id or not date_raw:
-                    self.stderr.write(
-                        f"Skipping timepoint row with missing subject or date: {row}"
-                    )
-                    stats.encounters_skipped += 1
-                    continue
+                if not date_raw:
+                    raise CommandError("Missing timepoint date; import rolled back.")
 
-                subject = self._get_subject_by_identifier(subject_id)
-                if subject is None:
-                    self.stderr.write(
-                        f"""No subject found for Bolton id {
-                            subject_id
-                        }; skipping timepoint"""
+                subject = self._get_subject_by_identifier(key[1])
+                if (
+                    subject is None
+                    or subject.collection is None
+                    or subject.collection.short_name != key[0]
+                ):
+                    raise CommandError(
+                        "Timepoint subject/collection reconciliation required."
                     )
-                    stats.encounters_skipped += 1
-                    continue
 
                 try:
                     actual_date = self._normalize_date(date_raw)
-                except CommandError:
-                    self.stderr.write(
-                        f"Invalid date for subject {subject_id}: {date_raw}; skipping"
-                    )
-                    stats.encounters_skipped += 1
-                    continue
+                except CommandError as exc:
+                    raise CommandError(
+                        "Invalid timepoint date; import rolled back."
+                    ) from exc
 
-                date_raw_str = self._cell_str(
-                    date_raw
-                )  # #8a: use _cell_str instead of str()
-
-                # Avoid creating duplicate encounters for same subject/date/raw (#8b)
-                if Encounter.objects.filter(
-                    subject=subject,
-                    actual_period_start=actual_date,
-                    actual_period_start_raw=date_raw_str,
-                ).exists():
-                    self.stderr.write(
-                        f"""Encounter already exists for {subject_id} on {
-                            actual_date
-                        }; skipping"""
-                    )
-                    stats.encounters_skipped += 1
-                    continue
-
-                # Use objects.create() instead of manual save() (#8c)
-                _ = Encounter.objects.create(
-                    subject=subject,
-                    actual_period_start=actual_date,
-                    actual_period_start_raw=date_raw_str,
-                    actual_period_start_precision="day",
-                    procedure_code=procedure_code,
+                encounter, created = self._resolve_timepoint(
+                    key, subject, procedure_code
                 )
-                stats.encounters_created += 1
+                encounter.actual_period_start = actual_date
+                encounter.actual_period_start_raw = self._cell_str(date_raw)
+                encounter.actual_period_start_precision = "day"
+                encounter.actual_period_start_uncertain = False
+                encounter.procedure_code = procedure_code
+                encounter.save()
+                stats.encounters_created += int(created)
+
+    @staticmethod
+    def _validate_csv_row(row: dict[str | None, str | list[str] | None]) -> None:
+        if None in row or any(value is None for value in row.values()):
+            raise CommandError("Malformed Bolton timepoints CSV row.")
+
+    @staticmethod
+    def _validate_key_length(key: tuple[str, ...]) -> None:
+        if any(len(component) > _KEY_MAX_LENGTH for component in key):
+            raise CommandError("Timepoint key exceeds 128 characters.")
+
+    def _resolve_timepoint(
+        self, key: tuple[str, ...], subject: Subject, procedure_code: Coding
+    ) -> tuple[Encounter, bool]:
+        identity = {
+            "source_key": self.source_key,
+            "collection_id": key[0],
+            "subject_identifier": key[1],
+            "timepoint_number": key[2],
+        }
+        if (
+            BoltonTimepointMapping.objects.filter(
+                collection_id=key[0], subject_identifier=key[1], timepoint_number=key[2]
+            )
+            .exclude(source_key=self.source_key)
+            .exists()
+        ):
+            raise CommandError("Source namespace reconciliation required.")
+        mapping = BoltonTimepointMapping.objects.filter(**identity).first()
+        if mapping is not None:
+            encounter = mapping.encounter
+            if encounter.subject_id != subject.pk:
+                raise CommandError("Timepoint mapping reconciliation required.")
+            return encounter, False
+        if Encounter.objects.filter(
+            subject=subject, bolton_timepoint_mapping__isnull=True
+        ).exists():
+            raise CommandError("Legacy encounter reconciliation required.")
+        encounter = Encounter.objects.create(
+            subject=subject, procedure_code=procedure_code
+        )
+        _ = BoltonTimepointMapping.objects.create(encounter=encounter, **identity)
+        return encounter, True
 
     def _resolve_race(
         self, value: Stringable, coding_cache: dict[tuple[str, str], Coding]

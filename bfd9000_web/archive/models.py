@@ -688,6 +688,34 @@ class Encounter(TimestampedModel):
 
 
 @final
+class BoltonTimepointMapping(models.Model):
+    """Bind one logical source row to one encounter independently of its date."""
+
+    source_key = models.CharField[str, str](max_length=128)
+    collection_id = models.CharField[str, str](max_length=128)
+    subject_identifier = models.CharField[str, str](max_length=128)
+    timepoint_number = models.CharField[str, str](max_length=128)
+    encounter = models.OneToOneField[Encounter, Encounter](
+        Encounter, on_delete=models.CASCADE, related_name="bolton_timepoint_mapping"
+    )
+
+    class Meta:
+        """Enforce source-row uniqueness on SQLite and PostgreSQL."""
+
+        constraints: ClassVar[list[BaseConstraint]] = [
+            models.UniqueConstraint(
+                fields=[
+                    "source_key",
+                    "collection_id",
+                    "subject_identifier",
+                    "timepoint_number",
+                ],
+                name="unique_bolton_source_timepoint",
+            ),
+        ]
+
+
+@final
 class Location(TimestampedModel):
     """Location/Facility for scans"""
 
