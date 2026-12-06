@@ -1,0 +1,171 @@
+name: Test and Publish
+concurrency:
+  # A separate group for each push also protects queued pushes from replacement.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'push' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+on:
+  pull_request:
+    types:
+      - opened
+      - ready_for_review
+      - review_requested
+      - synchronize
+  push:
+    branches:
+      - main # Triggers for staging builds
+      - develop # Triggers for dev branch builds
+    tags:
+      - "v*" # Triggers for production releases
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}/web
+jobs:
+  prior:
+    if: github.event_name == 'push'
+    permissions:
+      actions: read
+    runs-on: ubuntu-latest
+    outputs:
+      skip: ${{ steps.prior.outputs.skip }}
+    steps:
+      - name: Check if this commit already passed tests
+        id: prior
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # A successful test job may have skipped the suite. Verify the step in its run attempt.
+          skip=false
+          if runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test-publish.yml/runs?event=push&head_sha=$GITHUB_SHA&status=success&per_page=100" \
+            --paginate --jq '.workflow_runs[] | select(
+              .path == ".github/workflows/test-publish.yml" and .event == "push" and
+              .status == "completed" and .conclusion == "success" and
+              .head_sha == env.GITHUB_SHA and .head_repository.full_name == env.GITHUB_REPOSITORY and
+              (.id | tostring) != env.GITHUB_RUN_ID
+            ) | [.id, .run_attempt] | @tsv'); then
+            while IFS=$'\t' read -r run_id attempt; do
+              [[ "$run_id" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ ]] || continue
+              if jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/attempts/$attempt/jobs?per_page=100" \
+                --paginate --jq '.jobs[] | select(
+                  .head_sha == env.GITHUB_SHA and .name == "test" and
+                  .status == "completed" and .conclusion == "success" and
+                  any(.steps[]?; .name == "Run All tests" and .status == "completed" and .conclusion == "success")
+                ) | .name'); then
+                if [[ -n "$jobs" ]]; then
+                  skip=true
+                  break
+                fi
+              else
+                echo "Could not verify test steps for run $run_id; running tests."
+                break
+              fi
+            done <<< "$runs"
+          else
+            echo "Could not look up prior workflow runs; running tests."
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+  test:
+    needs: [prior]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reuse the verified test result
+        if: needs.prior.result == 'success' && needs.prior.outputs.skip == 'true'
+        run: echo "The test suite already passed for this commit."
+      - name: Checkout repository
+        if: needs.prior.result != 'success' || needs.prior.outputs.skip != 'true'
+        uses: actions/checkout@v4
+      - name: Install Nix
+        if: needs.prior.result != 'success' || needs.prior.outputs.skip != 'true'
+        uses: cachix/install-nix-action@v31
+      - name: Run All tests
+        if: needs.prior.result != 'success' || needs.prior.outputs.skip != 'true'
+        run: |
+          nix flake check --keep-going
+  build-and-push:
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.test.result == 'success' }}
+    needs: [test]
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Log in to the Container registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fetch all git tags
+        # Replace the lightweight tag created by checkout with the annotated release tag.
+        run: git fetch --prune --tags --force
+      - name: Check if this is the newest SemVer tag
+        id: semver_check
+        env:
+          CURRENT_TAG: ${{ github.ref_name }}
+        run: |
+          # If not tagged, do not push to latest
+          if [ "${{ startsWith(github.ref, 'refs/tags/v') }}" = "false" ]; then
+            echo "IS_NEWEST=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Get all tags matching 'v*', strip the 'v', sort by true SemVer, grab the top one
+          HIGHEST_TAG=$(git tag -l 'v*' | sed 's/^v//' | sort -V | tail -n1)
+          CLEAN_CURRENT=${CURRENT_TAG#v}
+
+          echo "Current running tag: $CLEAN_CURRENT"
+          echo "Highest repo tag found: $HIGHEST_TAG"
+
+          if [ "$CLEAN_CURRENT" = "$HIGHEST_TAG" ]; then
+            echo "Pushing latest"
+            echo "IS_NEWEST=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "This commit is not latest"
+            echo "IS_NEWEST=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Extract Docker metadata (tags, labels)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # Stop metadata-action from automatically injecting an implicit latest tag
+          flavor: |
+            latest=false
+          tags: |
+            # Always tag with short commit SHA
+            type=sha,format=short,prefix=
+
+            # If it's a push to main, tag it as 'staging'
+            type=raw,value=staging,enable=${{ github.ref == 'refs/heads/main' }}
+
+            # If it's a push to dev, tag it as 'dev'
+            type=raw,value=develop,enable=${{ github.ref == 'refs/heads/develop' }}
+
+            # If it's a v* tag, generate the exact semver version (e.g., 1.2.5)
+            type=semver,pattern={{version}}
+
+            # ONLY tag 'latest' if our check step confirmed it's the absolute newest release
+            type=raw,value=latest,enable=${{ steps.semver_check.outputs.IS_NEWEST == 'true' }}
+      - name: Build Docker Image with Nix
+        run: |
+          # This produces the bfd9000:build image, see /nix/bfd9000-docker.nix
+          STREAM_SCRIPT=$(nix build .#dockerImage.passthru.stream --no-link --print-out-paths)
+          "$STREAM_SCRIPT" | docker load
+      - name: Tag and Push Image to Registry
+        run: |
+          # Read the multiline tags output generated by metadata-action
+          while IFS= read -r tag; do
+            [ -z "$tag" ] && continue
+            echo "Tagging and pushing: $tag"
+            docker tag bfd9000:build "$tag"
+            docker push "$tag"
+          done <<< "${{ steps.meta.outputs.tags }}"

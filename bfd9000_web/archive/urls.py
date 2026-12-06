@@ -28,6 +28,11 @@ urlpatterns = [
     path("records/create/", views.scan, name="record_create"),
     path("records/<str:record_id>/", views.record_detail, name="record_detail"),
     path("physical-records/", views.physical_records, name="physical_records"),
+    path(
+        "physical-records/<int:pk>/",
+        views.physical_record_detail,
+        name="physical_record_detail",
+    ),
     path("api/scan/tiff-preview/", views.scan_tiff_preview, name="scan_tiff_preview"),
     # API routes
     path("api/", include("archive.api.urls", namespace="api")),

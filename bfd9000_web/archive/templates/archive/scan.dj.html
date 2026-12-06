@@ -301,7 +301,7 @@
     }
 
     async function fetchEncounter(encounterId) {
-        const response = await fetch("{% url 'archive:api:encounter-detail' pk='0' %}".replace('0', encounterId));
+        const response = await fetch("{% url 'archive:api:encounter-detail' pk='0' %}".replace('/0/', `/${encounterId}/`));
         if (!response.ok) {
             if (response.status === 404) {
                 throw new Error('Encounter not found');
@@ -321,7 +321,7 @@
     }
 
     async function fetchPhysicalRecordsForSubject(subjectId) {
-        const response = await fetch("{% url 'archive:api:subject-physical-records-list' subject_pk='0' %}".replace('0', subjectId));
+        const response = await fetch("{% url 'archive:api:subject-physical-records-list' subject_pk='0' %}".replace('/0/', `/${subjectId}/`));
         if (!response.ok) {
             throw new Error(`Failed to fetch physical records: ${response.status}`);
         }
@@ -340,7 +340,7 @@
     async function createRecord(encounterId, formData) {
         const csrftoken = getCsrfToken();
 
-        const response = await fetch("{% url 'archive:api:encounter-records-list' encounter_pk='0' %}".replace('0', encounterId), {
+        const response = await fetch("{% url 'archive:api:encounter-records-list' encounter_pk='0' %}".replace('/0/', `/${encounterId}/`), {
             method: 'POST',
             headers: {
                 'X-CSRFToken': csrftoken
@@ -1494,7 +1494,7 @@
 
             // Redirect to record detail page after 1 second
             setTimeout(() => {
-                window.location.href = "{% url 'archive:record_detail' record_id='0' %}".replace('0', record.id);
+                window.location.href = "{% url 'archive:record_detail' record_id='0' %}".replace('/0/', `/${record.id}/`);
             }, 1000);
         } catch (error) {
             console.error(error);
