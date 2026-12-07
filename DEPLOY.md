@@ -11,5 +11,10 @@
 - [ ] Update the `CHANGES.md` file with all changes between now and last release.
 - [ ] `git flow release finish`
 - [ ] Once you are back in develop, patch-bump with `-dev` suffix.
-- [ ] Trigger docker build and publication on registry by pushing main, develop and
-  tags: `git push origin main develop --tags`
+- [ ] Push the branches: `git push origin main develop`. The Test and Publish workflow
+  tests each branch and publishes its image (`staging` for `main`, `develop` for
+  `develop`).
+- [ ] Wait until the Test and Publish run for `main` has finished successfully, then
+  push the release tag: `git push origin vX.Y.Z`. The tag run reuses that test result
+  instead of running the test suite again, then publishes the version image. If the tag
+  is pushed while the `main` run is still in progress, the suite runs twice.

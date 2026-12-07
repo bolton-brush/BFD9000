@@ -1,0 +1,69 @@
+{% extends 'archive/base_index.dj.html' %}
+{% block title %}Physical Record{% endblock %}
+{% block content %}
+    <div class="p-4 space-y-4">
+        <a href="{% url 'archive:physical_records' %}" class="link">Back to physical records</a>
+        <h1 class="text-2xl font-bold">
+            Physical record
+            {% if record.bolton_record_id %}: {{ record.bolton_record_id }}{% endif %}
+        </h1>
+        <dl class="grid gap-2 sm:grid-cols-[max-content_1fr]">
+            <dt class="font-semibold">Record type</dt>
+            <dd>
+                {{ record.record_type.display|default:record.record_type.code }}
+            </dd>
+            <dt class="font-semibold">Sequence number</dt>
+            <dd>
+                {{ record.sequence_number|default_if_none:'Not recorded' }}
+            </dd>
+            <dt class="font-semibold">Acquired</dt>
+            <dd>
+                {{ record.acquisition_datetime|date:'Y-m-d H:i T'|default:'Not recorded' }}
+            </dd>
+            <dt class="font-semibold">Operator</dt>
+            <dd>
+                {{ record.operator|default:'Not recorded' }}
+            </dd>
+            <dt class="font-semibold">Device</dt>
+            <dd>
+                {{ record.device|default_if_none:'Not recorded' }}
+            </dd>
+            <dt class="font-semibold">Notes</dt>
+            <dd class="whitespace-pre-wrap">
+                {{ record.notes|default:'Not recorded' }}
+            </dd>
+            <dt class="font-semibold">Subject</dt>
+            <dd>
+                <a href="{% url 'archive:subject_detail' subject_id=record.subject.pk %}"
+                   class="link">View subject</a>
+            </dd>
+            <dt class="font-semibold">Encounter</dt>
+            <dd>
+                <a href="{% url 'archive:api:encounter-detail' pk=record.encounter.pk %}"
+                   class="link">View encounter (API)</a>
+            </dd>
+        </dl>
+        <h2 class="text-lg font-semibold">Storage locations</h2>
+        <ul class="list-disc pl-5">
+            {% for location in record.locations.all %}
+                <li>
+                    {% if location.cabinet or location.shelf or location.slot %}
+                        Cabinet: {{ location.cabinet|default:'—' }}, shelf: {{ location.shelf|default:'—' }}, slot: {{ location.slot|default:'—' }}
+                    {% else %}
+                        {{ location.raw|default:'Unknown location' }}
+                    {% endif %}
+                </li>
+            {% empty %}
+                <li>No storage locations recorded.</li>
+            {% endfor %}
+        </ul>
+        <h2 class="text-lg font-semibold">Identifiers</h2>
+        <ul class="list-disc pl-5">
+            {% for identifier in record.identifiers.all %}
+                <li>{{ identifier.value }} ({{ identifier.system }})</li>
+            {% empty %}
+                <li>No identifiers recorded.</li>
+            {% endfor %}
+        </ul>
+    </div>
+{% endblock %}

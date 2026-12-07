@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING, cast, final, override
 
+from django import forms
 from django.contrib import admin
+from django.core.exceptions import ImproperlyConfigured
 from django.db.models import Model
 from django.forms import ModelForm
 from django.http import HttpRequest
+from django.utils.decorators import method_decorator
+from django.views.decorators.debug import sensitive_post_parameters, sensitive_variables
 from django_stubs_ext import FieldsetSpec
 
 from .models import (
@@ -31,12 +36,11 @@ from .models import (
 
 if TYPE_CHECKING:
     from BFD9000.conf import AuthUser
-    from django.forms import ModelForm
     from django.http import HttpRequest
     from django_stubs_ext import FieldsetSpec
 
 
-class TimestampedAdmin(admin.ModelAdmin[TimestampedModel]):
+class TimestampedAdmin[T: TimestampedModel = TimestampedModel](admin.ModelAdmin[T]):
     """Base admin class with automatic user tracking for created_by and modified_by"""
 
     readonly_fields = (  # pyright: ignore[reportUnannotatedClassAttribute]
@@ -50,8 +54,8 @@ class TimestampedAdmin(admin.ModelAdmin[TimestampedModel]):
     def save_model(
         self,
         request: HttpRequest,
-        obj: TimestampedModel,
-        form: ModelForm[TimestampedModel],
+        obj: T,
+        form: ModelForm[T],
         change: bool,
     ) -> None:
         """Automatically set created_by and modified_by based on the current user
@@ -69,9 +73,7 @@ class TimestampedAdmin(admin.ModelAdmin[TimestampedModel]):
         super().save_model(request, obj, form, change)
 
     @override
-    def get_fieldsets(
-        self, request: HttpRequest, obj: TimestampedModel | None = None
-    ) -> FieldsetSpec:
+    def get_fieldsets(self, request: HttpRequest, obj: T | None = None) -> FieldsetSpec:
         """Add audit fields section to all admin forms
 
         Args:
@@ -441,10 +443,57 @@ class DeviceAdmin(admin.ModelAdmin[Device]):
 
 
 @final
+class EndpointAdminForm(ModelForm[Endpoint]):
+    """Accept new credentials without displaying stored or submitted values."""
+
+    credentials_json = forms.CharField(
+        label="Credentials (JSON)",
+        required=False,
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+        help_text="Enter a JSON object to replace credentials. Blank keeps them.",
+    )
+
+    @final
+    class Meta:
+        """Keep the stored ciphertext out of the admin form."""
+
+        model = Endpoint
+        exclude = ("credentials_encrypted",)
+
+    @sensitive_variables("submitted", "payload")
+    def clean_credentials_json(self) -> None:
+        """Encrypt valid input before the admin saves the endpoint.
+
+        Raises:
+            ValidationError: The input is not a JSON object or encryption fails.
+
+        """
+        submitted = cast("str", self.cleaned_data["credentials_json"])
+        if not submitted:
+            return
+
+        try:
+            payload = cast("object", json.loads(submitted))
+        except (ValueError, RecursionError):
+            raise forms.ValidationError("Enter credentials as a JSON object.") from None
+        if not isinstance(payload, dict):
+            raise forms.ValidationError("Enter credentials as a JSON object.")
+
+        try:
+            self.instance.set_credentials(cast("dict[str, object]", payload))
+        except (ImproperlyConfigured, ValueError, RecursionError):
+            raise forms.ValidationError(
+                "Credential encryption is unavailable."
+            ) from None
+
+
+@final
 @admin.register(Endpoint)
-class EndpointAdmin(TimestampedAdmin):
+@method_decorator(sensitive_post_parameters("credentials_json"), name="changeform_view")
+class EndpointAdmin(TimestampedAdmin[Endpoint]):
     """Admin settings for archive endpoints."""
 
+    form = EndpointAdminForm
     list_display = ("name", "connection_type", "status", "address", "created_at")
     list_filter = ("status", "connection_type")
     list_editable = ("status",)
@@ -452,7 +501,7 @@ class EndpointAdmin(TimestampedAdmin):
     fieldsets = (
         (None, {"fields": ("name", "connection_type", "status")}),
         ("Connection", {"fields": ("address",)}),
-        ("Configuration", {"fields": ("config", "credentials_encrypted")}),
+        ("Configuration", {"fields": ("config", "credentials_json")}),
     )
 
 
