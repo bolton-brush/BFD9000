@@ -198,7 +198,7 @@
 
         // Use thumbnail endpoint for all GUI image display
         document.getElementById("record-image").src =
-            "{% url 'archive:api:digitalrecord-image' pk='0' %}".replace('/0/', `/${recordId}/`);
+            "{% url 'archive:api:digitalrecord-thumbnail' pk='0' %}".replace('/0/', `/${recordId}/`);
 
         // Subject & Encounter
         document.getElementById("subject-id").textContent =

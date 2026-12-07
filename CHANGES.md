@@ -19,6 +19,8 @@
   runs threaded workers with a 300-second timeout, so a slow upload no longer blocks
   other requests (#128). `GUNICORN_WORKERS`, `GUNICORN_THREADS` and `GUNICORN_TIMEOUT`
   override the defaults of 2, 4 and 300.
+- Show the record's thumbnail on the record page. The page loaded the original file,
+  which browsers cannot display for TIFF records (#131).
 
 ## [0.2.3] - 2026-11-29
 

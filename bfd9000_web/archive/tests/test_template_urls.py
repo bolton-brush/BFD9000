@@ -21,7 +21,8 @@ TEMPLATE_ROUTES: dict[str, dict[str, int]] = {
     "physical_records": {"archive:subject_detail": 1},
     "record_detail": {
         "archive:api:digitalrecord-detail": 1,
-        "archive:api:digitalrecord-image": 2,
+        "archive:api:digitalrecord-image": 1,
+        "archive:api:digitalrecord-thumbnail": 1,
     },
     "records": {"archive:record_detail": 1},
     "scan": {
