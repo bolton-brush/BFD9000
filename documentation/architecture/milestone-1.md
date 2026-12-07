@@ -1,4 +1,4 @@
-# Milestone 1: automated, faster and less error-prone scanning
+# Milestone 1 (phase 1): automated, faster and less error-prone scanning
 
 ## Outcome
 

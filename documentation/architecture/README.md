@@ -6,8 +6,8 @@ planned system, not a claim that the capabilities are already implemented.
 
 ## Components: what the system does
 
-These are ongoing functional areas, not phases or separate deployable services. They can
-evolve independently and contribute to more than one milestone.
+These are ongoing functional areas, not separate deployable services. They can evolve
+independently and contribute to more than one milestone.
 
 | Component                               | Responsibility                                                                                                             |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
@@ -20,14 +20,18 @@ produce a consistent archive and how records are represented across the system.
 
 ## Milestones: what becomes usable
 
-Milestones are delivery outcomes, not names for the components.
+Milestones are delivery outcomes, not names for the components. Milestone 1 is also
+called **phase 1** and milestone 2 **phase 2**; the terms refer to the same deliveries.
 
-1. **[Automated, faster and less error-prone scanning](milestone-1.md):** curators and
-   scanning staff work in BFD9000 instead of Google Sheets and proprietary, multi-step
-   scanning procedures.
-1. **[Facilitate data consumption](milestone-2.md):** users can find collection data and
-   obtain useful reports and data, including the agreed consumption workflows. Detailed
-   acceptance cases still need definition.
+1. **[Automated, faster and less error-prone scanning](milestone-1.md) (phase 1):**
+   curators and scanning staff work in BFD9000 instead of Google Sheets and proprietary,
+   multi-step scanning procedures. Phase 1 covers importing the existing collection and
+   acquiring new scans. The approach is decided, and implementation is under way in #121
+   and #122.
+1. **[Facilitate data consumption](milestone-2.md) (phase 2):** users can find
+   collection data and obtain useful reports and data. How the collection will be
+   consumed is not yet clear: users, report contents, export formats and access rules
+   still need definition before the work can be planned in detail.
 1. **Subsequent milestones:** define them from evidence collected through real usage
    once milestones 1 and 2 are complete and in production. No additional feature
    sequence or server migration is committed here.

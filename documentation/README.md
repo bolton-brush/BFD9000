@@ -11,12 +11,12 @@ Start with [Collection components and delivery milestones](architecture/README.m
   [data acquisition](architecture/data-acquisition.md) and
   [data consumption](architecture/data-consumption.md).
 - **Shared contract:** [record and storage rules](architecture/record-storage.md).
-- **Milestones:**
-  [automated, faster and less error-prone scanning](architecture/milestone-1.md) and
-  [facilitate data consumption](architecture/milestone-2.md).
+- **Milestones:** phase 1,
+  [automated, faster and less error-prone scanning](architecture/milestone-1.md), and
+  phase 2, [facilitate data consumption](architecture/milestone-2.md).
 
 The component documents own ongoing behavior and design questions. The milestone
-documents describe delivery outcomes, not a phase-by-phase technical pipeline.
+documents describe what each phase delivers, not a step-by-step technical pipeline.
 
 ## AutoSplit Logbook
 

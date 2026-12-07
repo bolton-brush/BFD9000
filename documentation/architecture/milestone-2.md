@@ -1,4 +1,4 @@
-# Milestone 2: facilitate data consumption
+# Milestone 2 (phase 2): facilitate data consumption
 
 ## Outcome
 
