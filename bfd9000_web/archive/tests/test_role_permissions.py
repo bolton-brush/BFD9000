@@ -131,6 +131,64 @@ class RolePermissionTests(CleanupAPITestCase):
         )
         self.assertEqual(record_response.status_code, status.HTTP_201_CREATED)
 
+    def test_subject_record_routes_allow_reads_only(self) -> None:
+        """Keep subject history readable and require another route for writes."""
+        admin = AuthUser.objects.create_superuser(username="record-admin")
+        self.client.force_authenticate(user=admin)
+        flat_url = reverse("archive:api:digitalrecord-list")
+        upload = self.client.post(
+            flat_url,
+            {
+                "encounter": self.encounter.pk,
+                "file": SimpleUploadedFile(
+                    "test.png", self.image_content, content_type="image/png"
+                ),
+                "record_type": self.record_type.code,
+                "modality": self.modality.code,
+            },
+            format="multipart",
+        )
+        self.assertEqual(upload.status_code, status.HTTP_201_CREATED)
+        record_pk: int = upload.data["id"]
+        other_subject = Subject.objects.create(
+            collection=self.collection, birth_date="2000-01-01"
+        )
+        list_url = reverse(
+            "archive:api:subject-records-list", kwargs={"subject_pk": self.subject.pk}
+        )
+        detail_url = reverse(
+            "archive:api:subject-records-detail",
+            kwargs={"subject_pk": self.subject.pk, "pk": record_pk},
+        )
+        other_list = reverse(
+            "archive:api:subject-records-list", kwargs={"subject_pk": other_subject.pk}
+        )
+        other_detail = reverse(
+            "archive:api:subject-records-detail",
+            kwargs={"subject_pk": other_subject.pk, "pk": record_pk},
+        )
+        self.assertEqual(
+            self.client.get(list_url).json()["results"][0]["id"], record_pk
+        )
+        self.assertEqual(self.client.get(other_list).json()["results"], [])
+        self.assertEqual(self.client.get(detail_url).status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            self.client.get(other_detail).status_code, status.HTTP_404_NOT_FOUND
+        )
+        self.assertEqual(self.client.head(list_url).status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.options(list_url).status_code, status.HTTP_200_OK)
+        for method, url in (
+            ("POST", list_url),
+            ("PUT", detail_url),
+            ("PATCH", detail_url),
+            ("DELETE", detail_url),
+        ):
+            with self.subTest(method=method):
+                response = self.client.generic(method, url, b"{}", "application/json")
+                self.assertEqual(
+                    response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED
+                )
+
     def test_curator_can_manage_subject_encounter_but_not_delete_anything(self) -> None:
         """Ensures curators can manage encounters but not delete"""
         user = AuthUser.objects.create_user(username="curator", password="testpassword")

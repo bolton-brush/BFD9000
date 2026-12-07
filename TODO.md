@@ -10,7 +10,8 @@
 
 ## 2) Mirror BFD9020 GHCR workflow (no registry push in local testing)
 
-- [ ] Add `.github/workflows/publish-ghcr.yml` (tag-triggered publish)
+- [x] Publish images from [Test and Publish](.github/workflows/test-publish.yml) on
+  pushes to `main`, `develop`, or a `v*` tag
 - [ ] Add Docker build-only CI job (PR/push) with no registry push
 - [ ] Confirm build context set to `bfd9000_web/`
 - [ ] Ensure GHCR workflow mirrors BFD9020 metadata tags/labels

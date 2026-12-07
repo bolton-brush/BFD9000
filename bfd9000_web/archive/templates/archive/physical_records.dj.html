@@ -5,7 +5,7 @@
             <div class="flex gap-2 items-center">
                 <input type="text"
                        id="search-input"
-                       placeholder="Search by identifier (subject, type...)"
+                       placeholder="Search by record identifier prefix"
                        class="input input-bordered input-sm flex-1 max-w-md" />
                 <button id="search-button" class="btn btn-sm btn-primary">Search</button>
                 <button id="clear-search-button" class="btn btn-sm btn-ghost">Clear</button>
@@ -109,8 +109,12 @@
                 const row = document.createElement("tr");
 
                 const idCell = document.createElement("td");
-                idCell.textContent = record.identifier_str || "-";
                 idCell.classList.add("font-mono");
+                const detailLink = document.createElement("a");
+                detailLink.className = "link link-primary";
+                detailLink.href = "{% url 'archive:physical_record_detail' pk=0 %}".replace(/\/0\/$/, `/${record.id}/`);
+                detailLink.textContent = record.identifier_str || "-";
+                idCell.appendChild(detailLink);
 
                 const recordType = document.createElement("td");
                 recordType.textContent =
@@ -128,7 +132,7 @@
                     record.subject_identifier || record.subject_id || "-";
                 subjectBtn.onclick = () =>
                     (window.location.href =
-                        "{% url 'archive:subject_detail' subject_id='0' %}".replace('0', record.subject_id));
+                        "{% url 'archive:subject_detail' subject_id='0' %}".replace('/0/', `/${record.subject_id}/`));
                 subject.appendChild(subjectBtn);
 
                 const encounter = document.createElement("td");
