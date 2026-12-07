@@ -15,6 +15,10 @@
   #119). The local login page fix already exists in 0.2.3's source history, but that
   version's image publication failed. This unreleased candidate retains the existing
   fix; no 0.3.0 image publication is claimed.
+- Fix uploads that take longer than 30 seconds failing with a 502 error. Gunicorn now
+  runs threaded workers with a 300-second timeout, so a slow upload no longer blocks
+  other requests (#128). `GUNICORN_WORKERS`, `GUNICORN_THREADS` and `GUNICORN_TIMEOUT`
+  override the defaults of 2, 4 and 300.
 
 ## [0.2.3] - 2026-11-29
 
