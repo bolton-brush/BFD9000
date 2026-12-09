@@ -133,7 +133,7 @@
 
     async function loadSubject() {
         try {
-            const response = await fetch("{% url 'archive:api:subject-detail' pk='0' %}".replace('0', subjectId));
+            const response = await fetch("{% url 'archive:api:subject-detail' pk='0' %}".replace('/0/', `/${subjectId}/`));
             if (!response.ok) {
                 throw new Error(`Failed to load subject: ${response.status}`);
             }
