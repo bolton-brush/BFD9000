@@ -557,7 +557,10 @@ correct orientation
 
 **Note**: `POST /api/scan/tiff-preview/` is a separate endpoint that converts a scanned
 TIFF into a browser-previewable image. It predates the classification proxy and is not
-part of the BFD9020 integration.
+part of the BFD9020 integration. Create Record calls it only as a fallback: uncompressed
+8- and 16-bit grayscale TIFFs are decoded in the browser
+(`archive/static/archive/js/tiff-preview.js`), so they are uploaded once, on submit.
+Compressed, colour, tiled or other TIFFs still go through this endpoint.
 
 ______________________________________________________________________
 

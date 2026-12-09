@@ -200,6 +200,19 @@
 
             installPhase = "mkdir $out";
           };
+          js-tests = pkgs.stdenvNoCC.mkDerivation {
+            name = "js-tests";
+            src = ./bfd9000_web;
+
+            nativeBuildInputs = [ pkgs.nodejs ];
+
+            buildPhase = ''
+              echo "Running browser JavaScript tests..."
+              node --test archive/tests/js/*.test.js
+            '';
+
+            installPhase = "mkdir $out";
+          };
         };
         apps = {
           load-podman = {

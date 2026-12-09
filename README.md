@@ -75,6 +75,11 @@ than plain `.html`. This gives better support from formatters and linters: treef
 can select the Django HTML language mode based on the extension. Any new template should
 use the `.dj.html` extension as well.
 
+Browser JavaScript that has its own file under `archive/static/archive/js/` is tested
+with Node's built-in test runner; the tests are in `archive/tests/js/`. Run them from
+`bfd9000_web` with `node --test archive/tests/js/*.test.js`. `nix flake check` runs them
+as the `js-tests` check.
+
 Lastly, for the web component of this repo, `mypy` is additionally run for stronger type
 checking on the Django app, as `basedpyright` only does static analysis and cannot
 deeply analyse complex Django types. Run `mypy` from the root of the web directory in
