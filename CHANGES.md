@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.3.0] - Unreleased
+## [0.3.0] - 2026-12-07
 
 - Make the subject's digital record API read-only (#29)
 - Add a Settings link to Django admin for active staff users (#74)
@@ -12,9 +12,8 @@
   served under `/bfd9000/`. Inserting an ID into a URL now leaves the deployment prefix
   unchanged (#115).
 - Run tests before image publishing and fix fetching annotated release tags (#108,
-  #119). The local login page fix already exists in 0.2.3's source history, but that
-  version's image publication failed. This unreleased candidate retains the existing
-  fix; no 0.3.0 image publication is claimed.
+  #119). The local login page fix from 0.2.3 is included; 0.2.3's own image was never
+  published.
 - Fix uploads that take longer than 30 seconds failing with a 502 error. Gunicorn now
   runs threaded workers with a 300-second timeout, so a slow upload no longer blocks
   other requests (#128). `GUNICORN_WORKERS`, `GUNICORN_THREADS` and `GUNICORN_TIMEOUT`
