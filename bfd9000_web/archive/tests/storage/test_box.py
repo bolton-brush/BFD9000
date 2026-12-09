@@ -178,7 +178,90 @@ class TestBoxStorageBackend(unittest.TestCase):  # noqa: PLR0904
 
         self.assertEqual(res1, res2)
         # API should only get polled exactly once
-        self.mock_client.folders.get_folder_items.assert_called_once_with("parent_id")
+        self.mock_client.folders.get_folder_items.assert_called_once_with(
+            "parent_id", offset=0
+        )
+
+    # ==========================================
+    # FOLDER LISTING PAGES
+    # ==========================================
+
+    @staticmethod
+    def _page(names: list[str], total: int | None, offset: int) -> MagicMock:
+        """One page of a Box folder listing with files of the given names."""
+        return MagicMock(
+            entries=[File(id=f"id-{n}", name=n) for n in names],
+            total_count=total,
+            offset=offset,
+        )
+
+    def test_listing_reads_every_page(self) -> None:
+        """list() returns items from all pages, not only the first."""
+        self.mock_client.folders.get_folder_items.side_effect = [
+            self._page(["a.csv", "b.csv"], 5, 0),
+            self._page(["c.csv", "d.csv"], 5, 2),
+            self._page(["e.csv"], 5, 4),
+        ]
+        with patch.object(self.backend, "_resolve_path_to_id") as mock_resolve:
+            mock_resolve.return_value = _ItemData("dir_id", "dir", True)
+            _dirs, files = self.backend.list(Path("dir"))
+        self.assertEqual(
+            files, [Path(f"dir/{n}.csv") for n in ("a", "b", "c", "d", "e")]
+        )
+        offsets = [
+            c.kwargs["offset"]
+            for c in self.mock_client.folders.get_folder_items.call_args_list
+        ]
+        self.assertEqual(offsets, [0, 2, 4])
+
+    def test_listing_stops_on_an_empty_page(self) -> None:
+        """An empty page ends the listing even if the total says more items exist."""
+        self.mock_client.folders.get_folder_items.side_effect = [
+            self._page(["a.csv"], 10, 0),
+            self._page([], 10, 1),
+        ]
+        with patch.object(self.backend, "_resolve_path_to_id") as mock_resolve:
+            mock_resolve.return_value = _ItemData("dir_id", "dir", True)
+            _dirs, files = self.backend.list(Path("dir"))
+        self.assertEqual(files, [Path("dir/a.csv")])
+        self.assertEqual(self.mock_client.folders.get_folder_items.call_count, 2)
+
+    def test_listing_stops_without_a_total(self) -> None:
+        """A page without total_count is treated as the last page."""
+        self.mock_client.folders.get_folder_items.return_value = self._page(
+            ["a.csv"], None, 0
+        )
+        with patch.object(self.backend, "_resolve_path_to_id") as mock_resolve:
+            mock_resolve.return_value = _ItemData("dir_id", "dir", True)
+            _dirs, files = self.backend.list(Path("dir"))
+        self.assertEqual(files, [Path("dir/a.csv")])
+        self.mock_client.folders.get_folder_items.assert_called_once()
+
+    def test_listing_has_a_page_limit(self) -> None:
+        """A listing that never ends raises instead of requesting pages forever."""
+        self.mock_client.folders.get_folder_items.side_effect = (
+            self._page([f"f{i}.csv"], 10**9, i) for i in range(10)
+        )
+        with (
+            patch("archive.storage.box.FOLDER_LISTING_MAX_PAGES", 3),
+            patch.object(self.backend, "_resolve_path_to_id") as mock_resolve,
+        ):
+            mock_resolve.return_value = _ItemData("dir_id", "dir", True)
+            with self.assertRaises(RuntimeError):
+                _ = self.backend.list(Path("dir"))
+        self.assertEqual(self.mock_client.folders.get_folder_items.call_count, 3)
+
+    def test_name_lookup_stops_at_the_first_match(self) -> None:
+        """Finding a name on page one requests no further pages."""
+        self.mock_client.folders.get_folder_items.side_effect = [
+            self._page(["wanted.csv"], 500, 0),
+            self._page(["other.csv"], 500, 1),
+        ]
+        result = self.backend._get_item(
+            self.mock_client, "parent_id", "wanted.csv", is_folder=False
+        )
+        self.assertIsNotNone(result)
+        self.mock_client.folders.get_folder_items.assert_called_once()
 
     # ==========================================
     # FILE OPERATIONS: EXISTS, OPEN, CLOSE, DELETE
