@@ -81,6 +81,11 @@ deeply analyse complex Django types. Run `mypy` from the root of the web directo
 order to see any type mismatches or errors. The presence of any warning or error will
 immediately fail the PR workflow as well.
 
+Browser JavaScript that has its own file under `archive/static/archive/js/` is tested
+with Node's built-in test runner; the tests are in `archive/tests/js/`. Run them from
+`bfd9000_web` with `node --test archive/tests/js/*.test.js`. `nix flake check` runs them
+as the `js-tests` check.
+
 ## Docker Notes
 
 When you run the app with Docker you will need a one-time volume ownership fix so the

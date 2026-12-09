@@ -1,4 +1,5 @@
 {% extends 'archive/base_index.dj.html' %}
+{% load static %}
 {% block content %}
     <div class="flex-[1_1_0] flex flex-col overflow-auto p-6 gap-6">
         <!-- Subject & Encounter Selection -->
@@ -260,6 +261,7 @@
 {% endblock %}
 {% block head %}
     {{ block.super }}
+    <script src="{% static 'archive/js/tiff-preview.js' %}"></script>
     <script>
     // ========================================
     // STATE MANAGEMENT
@@ -407,6 +409,20 @@
         const blob = await response.blob();
         const baseName = file.name.replace(/\.(tif|tiff)$/i, '');
         return new File([blob], `${baseName}.png`, { type: 'image/png' });
+    }
+
+    // Make the preview of a TIFF (#130). Uncompressed grayscale TIFFs, which is what the
+    // scanners write, are decoded in the browser, so the file is uploaded only once, on
+    // Submit. Anything the browser decoder doesn't support is converted by the server
+    // as before.
+    async function tiffToPreview(file) {
+        try {
+            return await window.BFDTiffPreview.tiffFileToPreviewPng(file);
+        } catch (error) {
+            if (!(error instanceof window.BFDTiffPreview.UnsupportedTiffError)) throw error;
+            console.info(`Browser TIFF decoder: ${error.message}; using the server preview.`);
+            return await resizeImage(await convertTiffToPng(file));
+        }
     }
 
     async function queryAI(file) {
@@ -1331,8 +1347,7 @@
         } else if (ext === 'tif' || ext === 'tiff') {
             state.requiresServerTransform = true;
             try {
-                const pngPreview = await convertTiffToPng(file);
-                const resized = await resizeImage(pngPreview);
+                const resized = await tiffToPreview(file);
                 state.aiFile = resized;
                 state.previewFile = resized;
                 showFilePreview(file, state.previewFile);
