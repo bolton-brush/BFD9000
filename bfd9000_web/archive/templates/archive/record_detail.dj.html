@@ -171,7 +171,7 @@
 
     async function loadRecord() {
         try {
-            const response = await fetch("{% url 'archive:api:digitalrecord-detail' pk='0' %}".replace('0', recordId));
+            const response = await fetch("{% url 'archive:api:digitalrecord-detail' pk='0' %}".replace('/0/', `/${recordId}/`));
             if (!response.ok) {
                 throw new Error(`Failed to load record: ${response.status}`);
             }
@@ -198,7 +198,7 @@
 
         // Use thumbnail endpoint for all GUI image display
         document.getElementById("record-image").src =
-            "{% url 'archive:api:digitalrecord-image' pk='0' %}".replace('0', recordId);
+            "{% url 'archive:api:digitalrecord-thumbnail' pk='0' %}".replace('/0/', `/${recordId}/`);
 
         // Subject & Encounter
         document.getElementById("subject-id").textContent =
@@ -345,7 +345,7 @@
         const filename = identifierStr + (ext ? "." + ext : "");
 
         btn.addEventListener("click", async function () {
-            const url = "{% url 'archive:api:digitalrecord-image' pk='0' %}".replace('0', recordId);
+            const url = "{% url 'archive:api:digitalrecord-image' pk='0' %}".replace('/0/', `/${recordId}/`);
             try {
                 const res = await fetch(url);
                 if (!res.ok) throw new Error("Download failed");
