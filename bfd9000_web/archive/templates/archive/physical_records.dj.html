@@ -132,7 +132,7 @@
                     record.subject_identifier || record.subject_id || "-";
                 subjectBtn.onclick = () =>
                     (window.location.href =
-                        "{% url 'archive:subject_detail' subject_id='0' %}".replace('0', record.subject_id));
+                        "{% url 'archive:subject_detail' subject_id='0' %}".replace('/0/', `/${record.subject_id}/`));
                 subject.appendChild(subjectBtn);
 
                 const encounter = document.createElement("td");
