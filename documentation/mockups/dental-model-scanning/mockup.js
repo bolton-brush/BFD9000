@@ -17,10 +17,11 @@
       { id: 'b1-u', subject: 'R190', age: '13y1m', arch: 'Upper', term: 'Maxillary' }
     ]
   };
-  const fresh = () => ({ version: 1, stage: 'location', location: null, current: null, outcomes: {}, failNext: false, returned: false, view: 'entry' });
+  const fresh = () => ({ version: 1, stage: 'location', location: null, current: null, outcomes: {}, failNext: false, returned: false, view: 'entry', demoPercent: 0, simulatePercent: true });
   let state = fresh();
   let connected = false;
   let timer = null;
+  let progressTimer = null;
   let choosing = false;
   let storageAvailable = true;
   const screen = document.querySelector('#screen');
@@ -33,7 +34,7 @@
     if (saved && saved.version === 1 && stages.includes(saved.stage) && saved.outcomes && typeof saved.outcomes === 'object') {
       const validLocation = saved.location === null || (typeof saved.location?.box === 'string' && typeof saved.location?.layer === 'string');
       const validCurrent = saved.current === null || Object.values(inventory).flat().some(item => item.id === saved.current);
-      if (validLocation && validCurrent) state = { ...saved, view: saved.view || (saved.stage === 'location' ? 'entry' : 'workflow') };
+      if (validLocation && validCurrent) state = { ...fresh(), ...saved, view: saved.view || (saved.stage === 'location' ? 'entry' : 'workflow') };
     }
   } catch { storageAvailable = false; }
   const active = () => ['acquiring', 'saving'].includes(state.stage);
@@ -47,15 +48,28 @@
   const heading = title => `<h1 tabindex="-1">${title}</h1>`;
   const announce = text => { document.querySelector('#announcer').textContent = text; };
   function stations(stage = state.stage, problem = false) {
-    const labels = ['Prepare', 'Scan', 'Save', 'Return'];
     const current = ({ place: 0, acquiring: 1, saving: 2, failure: 2, completed: 3 })[stage];
     if (current === undefined) return '';
-    const failed = stage === 'failure' || problem;
-    return `<ol class="station-line" aria-label="Model scanning steps">${labels.map((label, index) => {
-      const status = index < current ? 'done' : index === current ? (failed ? 'error' : 'current') : 'pending';
-      const description = index < current ? 'Complete' : index === current ? (failed ? 'Needs attention' : 'Current step') : 'Not started';
-      return `<li class="station station-${status}" data-step="${index + 1}"${index === current ? ' aria-current="step"' : ''}><span class="station-number" aria-hidden="true">${index + 1}</span><span class="station-label">${label}</span><span class="station-state">${description}</span></li>`;
-    }).join('')}</ol>`;
+    const labels = ['Prepare', 'Scanning', 'Saving', 'Return'];
+    const percent = Math.round(Math.max(0, Math.min(95, Number(state.demoPercent) || 0)));
+    const known = state.simulatePercent !== false;
+    const error = stage === 'failure' || problem;
+    const position = current === 0 ? 0 : current === 3 ? 100
+      : known ? (current === 1 ? percent / 2 : 50 + percent / 2)
+      : current === 1 ? 33.333 : 66.667;
+    return `<div class="route ${error ? 'route-error' : ''}" style="--position:${position}%">
+      <div class="route-track" aria-hidden="true"><span class="route-fill"></span><span class="route-dot"></span></div>
+      <ol class="station-line" aria-label="Two operator steps with automatic scanning and saving">${labels.map((label, index) => {
+        const operator = index === 0 || index === 3;
+        const status = index < current ? 'done' : index === current ? (error ? 'error' : 'current') : 'pending';
+        const description = index < current ? 'Complete' : index > current ? (operator ? 'Not started' : 'Automatic')
+          : error ? 'Needs attention' : operator ? 'Your turn' : known ? `${percent}% · demo` : 'Progress unknown';
+        return `<li class="station station-${status} ${operator ? 'operator-stop' : 'automatic-stop'}" data-phase="${index}"${operator ? ` data-step="${index === 0 ? 1 : 2}"` : ''}${index === current ? ' aria-current="step"' : ''}>
+          <span class="station-number" aria-hidden="true">${operator ? (index === 0 ? 1 : 2) : ''}</span>
+          <span class="station-label">${label}</span><span class="station-state">${description}</span></li>`;
+      }).join('')}</ol>
+      ${current === 1 || current === 2 ? `<span class="sr-only" role="progressbar" aria-label="${labels[current]}${known ? ' simulated progress' : ''}" aria-valuemin="0" aria-valuemax="100"${known ? ` aria-valuenow="${percent}"` : ''} aria-valuetext="${error ? 'Needs attention' : known ? `${percent} percent, simulation only` : 'Progress unknown'}"></span>` : ''}
+    </div>`;
   }
   function persist() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
@@ -64,11 +78,18 @@
       ? 'Progress stays in this browser only; it is not an archive record.'
       : 'Browser storage unavailable. Progress will be lost on refresh or close.';
   }
-  function stopTimer() { clearTimeout(timer); timer = null; }
+  function stopTimer() { clearTimeout(timer); clearInterval(progressTimer); timer = null; progressTimer = null; }
   function schedule() {
     stopTimer();
     if (active() && connected && state.view === 'workflow' && !exitDialog.open) {
-      timer = setTimeout(advance, state.stage === 'acquiring' ? 7000 : 5000);
+      const duration = state.stage === 'acquiring' ? 7000 : 5000;
+      const remaining = duration * (1 - (Number(state.demoPercent) || 0) / 100);
+      timer = setTimeout(advance, remaining);
+      progressTimer = setInterval(() => {
+        state.demoPercent = Math.min(95, (Number(state.demoPercent) || 0) + 50000 / duration);
+        persist();
+        screen.querySelector('.route')?.replaceWith(document.createRange().createContextualFragment(stations()));
+      }, 500);
     }
   }
   function nextModel() {
@@ -76,10 +97,11 @@
     state.current = next?.id || null;
     state.stage = next ? 'place' : 'empty';
     state.returned = false;
+    state.demoPercent = 0;
   }
   function advance() {
     if (!active() || state.view !== 'workflow' || !connected) return;
-    if (state.stage === 'acquiring') state.stage = 'saving';
+    if (state.stage === 'acquiring') { state.stage = 'saving'; state.demoPercent = 0; }
     else if (state.failNext) { state.stage = 'failure'; state.failNext = false; }
     else {
       state.stage = 'completed';
@@ -116,6 +138,7 @@
       <details class="demo-controls"><summary>Demo controls</summary>
       <p>These controls affect only local examples. Active work pauses on exit or refresh.</p>
       <div class="task-actions">${button('fail-demo', state.failNext ? 'Next save will fail' : 'Fail next save')}
+      ${button('percent-demo', state.simulatePercent !== false ? 'Demo percentages: on' : 'Demo percentages: off')}
       ${!locked() ? button('reset-demo', 'Reset demo', 'btn-ghost') : ''}</div>
       ${dispositions()}</details></section>`;
   }
@@ -177,7 +200,7 @@
     else if (state.stage === 'completed') content = `<p>Demo save complete.</p>
       <ol class="instruction-list return-steps"><li>Wait for the scanner’s safe-to-open indication, then open the door.</li><li>Remove this model and return it to <strong>${locationText()}</strong>.</li></ol>
       ${primary('next', 'Model returned — next')}`;
-    else content = `<section class="status-panel"><h2>Step 3 · Could not save</h2>
+    else content = `<section class="status-panel"><h2>Could not save</h2>
       <p>Keep this model in place. Retry saving the capture already taken; do not scan again.</p>
       ${primary('retry', 'Retry save')}</section>`;
     screen.innerHTML = `<h1 class="sr-only" tabindex="-1">Dental model scanning</h1>${stations()}${identity(item)}${content}`;
@@ -217,15 +240,16 @@
       document.querySelector('#box').value = action === 'sample-a' ? 'A' : 'B';
       document.querySelector('#layer').value = action === 'sample-a' ? '2' : '1';
     }
-    else if (action === 'scan' && state.stage === 'place') { state.stage = 'acquiring'; connected = true; persist(); render(); schedule(); }
+    else if (action === 'scan' && state.stage === 'place') { state.stage = 'acquiring'; state.demoPercent = 0; connected = true; persist(); render(); schedule(); }
     else if (action === 'reconnect' && active()) { connected = true; render(); schedule(); announce('Continuing the same demo job.'); }
-    else if (action === 'retry' && state.stage === 'failure') { state.stage = 'saving'; connected = true; persist(); render(); schedule(); }
+    else if (action === 'retry' && state.stage === 'failure') { state.stage = 'saving'; state.demoPercent = 0; connected = true; persist(); render(); schedule(); }
     else if (action === 'next' && state.stage === 'completed') { state.returned = true; nextModel(); persist(); render(); }
     else if (action === 'missing' && state.stage === 'place') {
       document.querySelector('#problem-stations').innerHTML = stations('place', true);
       document.querySelector('#disposition-model').textContent = `${model().subject} · ${model().age} · ${model().arch} · Box ${state.location.box} / Layer ${state.location.layer}`;
       document.querySelector('#disposition-reason').value = ''; dialog.showModal();
     }
+    else if (action === 'percent-demo' && state.view === 'entry') { state.simulatePercent = state.simulatePercent === false; persist(); render(false); }
     else if (action === 'fail-demo' && state.view === 'entry') { state.failNext = true; persist(); render(false); announce('Next demo save will fail.'); }
     else if (action === 'reset-demo' && state.view === 'entry' && !locked()) {
       if (!window.confirm('Reset all local demo progress and problem reports? No archive data is affected.')) return;

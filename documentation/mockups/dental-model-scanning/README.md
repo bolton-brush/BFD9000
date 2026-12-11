@@ -32,12 +32,20 @@ Storage may be unavailable or cleared, and local-file/HTTP origins need not shar
 - **Inside the wizard:** show only the current scanning task. Hide archive navigation,
   collection tables, location-changing controls and demo controls. Other work requires
   **Exit scanning** first.
-- **A stable numbered route:** 1 Prepare → 2 Scan → 3 Save → 4 Return replaces changing
-  action/status titles. Stations are progress indicators, not navigation buttons.
-  Completed, current, pending and attention states are labeled in words. A save failure
-  stays at station 3; Missing/Broken stays at station 1 in its dialog. Exit confirmation
-  retains the same current station. Retry/resume never resets the route or suggests that
-  storage succeeded before confirmation.
+- **Two operator steps:** **1 Prepare** includes placement, door closure and the Scan
+  click; **2 Return** includes removal, returning the cast and the next/finish click.
+  Scanning and Saving are smaller, unnumbered automatic stops between them, not extra
+  operator tasks or places where the user can navigate away.
+- **Progress along the line:** the moving dot can follow separate scan and save
+  percentages when the relevant backend reports them. The demo uses explicitly labeled
+  simulated percentages; outside-wizard demo controls can turn those off to show
+  **Progress unknown**. Real progress must come from the backend, not elapsed-time
+  guesses. A percentage is per operation, not a time estimate or whole-workflow score.
+  Return is reached only after save confirmation, never merely a reported 100%.
+- **Failures keep context:** Missing/Broken marks Prepare; save failure marks the small
+  Saving stop. Exit, retry and resume retain the outstanding task or automatic phase.
+  Stops are indicators, not buttons; completed/current/pending/attention states have
+  word labels as well as color.
 - **One obvious main action:** choose a location, scan the prepared model, wait for the
   job, or confirm return and move to the next model. Do not scatter equivalent routes
   around the screen.
@@ -87,6 +95,18 @@ Check the schematic against this collection's actual casts and scanner before us
 Scanner-specific positioning, safe-to-open behavior and handling must be validated. No
 instructional GIF/video or interlock is supplied. Reducing software complexity does not
 remove the need for approved physical guidance.
+
+## Current backend progress boundary
+
+The checked source does not yet expose scan or save percentages. BFD9010's
+[`POST /Device/{id}/$scan`](https://github.com/bolton-brush/BFD9010/blob/4b851a2cecb0b4d0e22ca8df8423b4f51fbfcd5a/BFD9010/BFD9010.FhirApi/FhirServerConfiguration.cs#L254-L300)
+waits for capture and returns a completed Bundle or error; internal scanner status
+changes are not a percentage/job-status API. BFD9000 likewise awaits scan and record
+save responses. FHIR usage alone does not provide progress telemetry.
+
+A future driver/backend contract needs explicit phase, optional percentage and job
+identity before this UI can show measured progress. Keep unknown progress honest; 100%
+does not replace a successful storage response.
 
 ## Intended integration contract — not implemented here
 
