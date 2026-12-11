@@ -29,6 +29,13 @@ the box or manually choosing the next model.
 This is the intended simplified driver-backed workflow, not a claim that the 3D driver
 exists. The manual Add Record path below remains available.
 
+## 2D scanning direction
+
+For radiographs, explore selecting an entire file, then having BFD9000 prompt the
+operator for what is still missing. This is a proposed file-level acquisition workflow,
+not an already implemented queue. What “file” means here, its selection, ordering and
+missing-record checks still need detailed design.
+
 ## State at completion
 
 - All Google Sheets collection data has been imported or updated. Sheet values win
