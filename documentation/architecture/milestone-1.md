@@ -10,6 +10,25 @@ This milestone serves producers of data: curators and scanning staff. Its scope 
 [data import](data-import.md) and [data acquisition](data-acquisition.md), using the
 [shared record and storage rules](record-storage.md).
 
+## Operator workflow goal
+
+For driver-backed 3D scanning, reduce the current tens-of-steps procedure to two
+repeated operator actions after selecting the Box/Layer once:
+
+1. **Prepare:** place the model requested by BFD9000 in the scanner, close the door and
+   click Scan.
+1. **Return:** remove the model when safe, put it back in its original Box/Layer and
+   confirm return to continue or finish.
+
+BFD9000, not the operator, chooses the next model from the selected Box/Layer by
+tracking what has not yet been scanned. Scanning and saving happen automatically between
+the two operator actions; they are not additional numbered operator steps. Pausing
+preserves the location and outstanding task so resumption does not require re-entering
+the box or manually choosing the next model.
+
+This is the intended simplified driver-backed workflow, not a claim that the 3D driver
+exists. The manual Add Record path below remains available.
+
 ## State at completion
 
 - All Google Sheets collection data has been imported or updated. Sheet values win
@@ -39,11 +58,10 @@ completion requirement.
 
 ## Acceptance still to define
 
-The desired gains in scanning speed and error reduction are agreed outcomes, but no
-measured baseline or quantitative target has been selected. Define representative
-operator acceptance cases and collect timing/error evidence before declaring those gains
-achieved. DICOM object mappings and handling of incomplete new acquisitions also need
-verification as identified in the component documents.
+The two-action 3D loop above is the workflow-simplification target; it does not yet
+establish a measured speed or error-rate improvement. Evaluate the design with
+representative operators. DICOM object mappings and handling of incomplete new
+acquisitions also need verification as identified in the component documents.
 
 ## Boundary
 
