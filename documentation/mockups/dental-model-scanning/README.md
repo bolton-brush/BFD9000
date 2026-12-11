@@ -32,6 +32,12 @@ Storage may be unavailable or cleared, and local-file/HTTP origins need not shar
 - **Inside the wizard:** show only the current scanning task. Hide archive navigation,
   collection tables, location-changing controls and demo controls. Other work requires
   **Exit scanning** first.
+- **A stable numbered route:** 1 Prepare → 2 Scan → 3 Save → 4 Return replaces changing
+  action/status titles. Stations are progress indicators, not navigation buttons.
+  Completed, current, pending and attention states are labeled in words. A save failure
+  stays at station 3; Missing/Broken stays at station 1 in its dialog. Exit confirmation
+  retains the same current station. Retry/resume never resets the route or suggests that
+  storage succeeded before confirmation.
 - **One obvious main action:** choose a location, scan the prepared model, wait for the
   job, or confirm return and move to the next model. Do not scatter equivalent routes
   around the screen.

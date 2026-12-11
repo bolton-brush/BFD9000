@@ -46,6 +46,17 @@
   const primary = (action, label) => button(action, label, 'btn-primary primary-action');
   const heading = title => `<h1 tabindex="-1">${title}</h1>`;
   const announce = text => { document.querySelector('#announcer').textContent = text; };
+  function stations(stage = state.stage, problem = false) {
+    const labels = ['Prepare', 'Scan', 'Save', 'Return'];
+    const current = ({ place: 0, acquiring: 1, saving: 2, failure: 2, completed: 3 })[stage];
+    if (current === undefined) return '';
+    const failed = stage === 'failure' || problem;
+    return `<ol class="station-line" aria-label="Model scanning steps">${labels.map((label, index) => {
+      const status = index < current ? 'done' : index === current ? (failed ? 'error' : 'current') : 'pending';
+      const description = index < current ? 'Complete' : index === current ? (failed ? 'Needs attention' : 'Current step') : 'Not started';
+      return `<li class="station station-${status}" data-step="${index + 1}"${index === current ? ' aria-current="step"' : ''}><span class="station-number" aria-hidden="true">${index + 1}</span><span class="station-label">${label}</span><span class="station-state">${description}</span></li>`;
+    }).join('')}</ol>`;
+  }
   function persist() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
     catch { storageAvailable = false; }
@@ -160,17 +171,16 @@
       return;
     }
     const item = model();
-    const titles = { place: `Place the ${item.arch.toLowerCase()} model`, acquiring: 'Scanning …', saving: 'Saving …', completed: 'Return this model', failure: 'Retry saving this model' };
     let content = '';
     if (state.stage === 'place') content = placement();
     else if (active()) content = status();
     else if (state.stage === 'completed') content = `<p>Demo save complete.</p>
       <ol class="instruction-list return-steps"><li>Wait for the scanner’s safe-to-open indication, then open the door.</li><li>Remove this model and return it to <strong>${locationText()}</strong>.</li></ol>
       ${primary('next', 'Model returned — next')}`;
-    else content = `<section class="status-panel"><h2>Save failed — not scanned</h2>
+    else content = `<section class="status-panel"><h2>Step 3 · Could not save</h2>
       <p>Keep this model in place. Retry saving the capture already taken; do not scan again.</p>
       ${primary('retry', 'Retry save')}</section>`;
-    screen.innerHTML = `${heading(titles[state.stage])}${identity(item)}${content}`;
+    screen.innerHTML = `<h1 class="sr-only" tabindex="-1">Dental model scanning</h1>${stations()}${identity(item)}${content}`;
   }
   function render(focus = true) {
     if (state.view === 'workflow') renderWorkflow(); else renderEntry();
@@ -184,6 +194,7 @@
   }
   function askExit() {
     stopTimer();
+    document.querySelector('#exit-stations').innerHTML = stations();
     document.querySelector('#exit-message').textContent = `Your current stage and ${state.location ? `Box ${state.location.box} / Layer ${state.location.layer}` : 'location'} stay saved in this browser only. ${state.stage === 'completed' ? 'This model still needs to be returned. Pause keeps this return screen for later; it does not select the next model.' : active() ? 'The demo pauses this same job. Resume and reconnect; do not start a second scan.' : state.stage === 'failure' ? 'Resume to retry saving the same capture.' : 'Resume to continue from here.'}`;
     document.querySelector('#exit-actions').innerHTML = state.stage === 'completed'
       ? `${button('pause', 'Pause — return later')}${primary('finish-returned', 'Model returned — finish')}`
@@ -211,6 +222,7 @@
     else if (action === 'retry' && state.stage === 'failure') { state.stage = 'saving'; connected = true; persist(); render(); schedule(); }
     else if (action === 'next' && state.stage === 'completed') { state.returned = true; nextModel(); persist(); render(); }
     else if (action === 'missing' && state.stage === 'place') {
+      document.querySelector('#problem-stations').innerHTML = stations('place', true);
       document.querySelector('#disposition-model').textContent = `${model().subject} · ${model().age} · ${model().arch} · Box ${state.location.box} / Layer ${state.location.layer}`;
       document.querySelector('#disposition-reason').value = ''; dialog.showModal();
     }

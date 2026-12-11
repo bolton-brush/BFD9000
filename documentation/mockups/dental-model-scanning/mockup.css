@@ -58,6 +58,21 @@ input, select, textarea { width: 100%; min-height: 48px; font: inherit; backgrou
 dialog { width: min(620px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; padding: 28px; border: 1px solid var(--color-base-300); border-radius: 12px; color: inherit; background: var(--color-base-100, white); }
 dialog::backdrop { background: #10132399; }
 .dialog-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.station-line { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; padding: 0; margin: 0 0 24px; }
+.station { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; }
+.station:not(:last-child)::after { content: ''; position: absolute; top: 20px; left: calc(50% + 24px); width: calc(100% - 48px); height: 3px; background: var(--color-base-300); }
+.station-done:not(:last-child)::after { background: var(--color-primary); }
+.station-number { display: grid; place-items: center; width: 42px; height: 42px; border: 2px solid currentColor; border-radius: 50%; font-size: 22px; font-weight: 700; background: var(--color-base-100); }
+.station-label { font-size: 21px; font-weight: 650; }
+.station-state { font-size: 14px; min-height: 21px; }
+.station-current { color: var(--color-primary); }
+.station-current .station-number { background: var(--color-primary); color: var(--color-primary-content); border-color: var(--color-primary); }
+.station-error { color: #a71930; }
+.station-error .station-number { border-width: 3px; background: #fff0f2; }
+.station-pending { color: #697180; }
+dialog .station-line { margin-bottom: 22px; }
+dialog .station-label { font-size: 17px; }
+dialog .station-state { font-size: 12px; }
 @media (max-width: 700px) {
   .app-header { padding: 12px 16px; gap: 12px; align-items: flex-start; }
   .brand { gap: 4px 10px; font-size: 14px; }
@@ -78,6 +93,11 @@ dialog::backdrop { background: #10132399; }
   .queue-table th, .queue-table td { padding: 10px 4px; }
   .form-row { gap: 12px; }
   dialog { padding: 22px; }
+  .station-label { font-size: 17px; }
+  .station-state { font-size: 12px; }
+  .station-line { margin-bottom: 20px; }
+  dialog .station-label { font-size: 15px; }
+  dialog .station-state { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }

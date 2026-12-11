@@ -23,6 +23,7 @@
   </div>
   <div id="announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
   <dialog id="exit-dialog" aria-labelledby="exit-title">
+    <div id="exit-stations"></div>
     <h2 id="exit-title">Pause scanning?</h2>
     <p id="exit-message"></p>
     <p class="muted">Press Escape to keep scanning.</p>
@@ -30,6 +31,7 @@
   </dialog>
   <dialog id="disposition-dialog" aria-labelledby="disposition-title">
     <form id="disposition-form">
+      <div id="problem-stations"></div>
       <h2 id="disposition-title">What is wrong with this model?</h2>
       <p id="disposition-model"></p>
       <label for="disposition-type">Model problem</label>
