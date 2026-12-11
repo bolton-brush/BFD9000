@@ -34,6 +34,14 @@ The current direction is a 3D-scanner driver inside BFD9010, not a separate BFD 
 Direct control is not required for the manual acquisition path to be usable. BFD9010
 issue #13 concerns modular scanner support.
 
+### Driver-backed scanning mockup
+
+The [dental-study-model scanning mockup](../mockups/dental-model-scanning/README.md)
+explores a driver-backed operator loop: choose a Box/Layer, prepare the prompted model,
+scan asynchronously, return the cast to storage, then continue or finish and resume
+later. It is a static design artifact, not a working driver integration. Manual Add
+Record uploads remain sufficient for the acquisition path.
+
 ## Corrections and review
 
 The post-scan correction screen and the review inbox use the same record-correction

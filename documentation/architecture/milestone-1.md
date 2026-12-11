@@ -29,6 +29,14 @@ This milestone serves producers of data: curators and scanning staff. Its scope 
   review inbox. Search defaults exclude them with explicit inclusion available.
   Completion does not require an empty review queue or expanded AI coverage.
 
+## Design deliverables
+
+The [dental-study-model scanning mockup](../mockups/dental-model-scanning/README.md) is
+a reviewable design for a possible BFD9010-driven 3D scanning loop. It covers Box/Layer
+selection, preparation, progress with upcoming models, completion, exceptions and
+resumption. It does not establish that the driver exists or make it an additional
+completion requirement.
+
 ## Acceptance still to define
 
 The desired gains in scanning speed and error reduction are agreed outcomes, but no

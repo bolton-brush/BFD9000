@@ -18,6 +18,11 @@ Start with [Collection components and delivery milestones](architecture/README.m
 The component documents own ongoing behavior and design questions. The milestone
 documents describe what each phase delivers, not a step-by-step technical pipeline.
 
+## GUI mockups
+
+- [Dental study model scanning](mockups/dental-model-scanning/README.md): a clickable
+  static HTML design and Mermaid flow for the driver-backed 3D scanning loop.
+
 ## AutoSplit Logbook
 
 This repository provides methods for splitting single TIFF scans containing two X-rays

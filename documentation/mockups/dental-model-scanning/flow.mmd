@@ -1,0 +1,47 @@
+flowchart TD
+  %% Stable design names, not implementation IDs. Intended flow, not test evidence.
+  %% Driver and events are simulated; demo persistence is localStorage only.
+  entry["Scan Dental Study Models - entry placement undecided"]
+  location["Select Box and Layer"]
+  resume["Restore session and reconcile outstanding job"]
+  queue{"Eligible unscanned model in this location?"}
+  ready["Next model: Lower / Mandibular, R190, 11y1m, Box A Layer 2"]
+  guidance["Draft figures: notch and model toward operator; optional media"]
+  place["Confirm identity; place model; close door; Scan"]
+  scanning["Async scan and save status; timetable Next list for preparation"]
+  saved{"Record save confirmed?"}
+  completed["Safe-to-open indication; remove, handle and return model"]
+  exception["Missing or broken: retain reason; not scanned"]
+  recovery["Scan/save failure: reconcile identity; idempotent retry"]
+  departure["Leave safely: retain job; navigation is not cancellation"]
+  exhausted["No eligible models here; unresolved exceptions remain visible"]
+  prior["Finish: return to originating view"]
+  entry -->|New session| location
+  entry -->|Resume| resume
+  resume -->|Location unknown| location
+  resume -->|Awaiting removal and return| completed
+  resume -->|Unresolved save failure| recovery
+  resume -->|Known location; next task ready| queue
+  resume -->|Outstanding job| scanning
+  location --> queue
+  queue -->|Yes| ready
+  queue -->|No| exhausted
+  ready --> guidance --> place --> scanning --> saved
+  scanning -.->|Prepare upcoming models only| scanning
+  scanning -->|Leave while running| departure
+  departure -->|Return| resume
+  saved -->|Yes| completed
+  saved -->|Pending| scanning
+  saved -->|Failure| recovery
+  recovery -->|Reconciled retry or status check| scanning
+  ready -->|Missing or broken| exception
+  completed -->|Next after handling| queue
+  exception -->|Continue| queue
+  ready -->|Change box/layer when safe| location
+  completed -->|Change box/layer after handling| location
+  exception -->|Change box/layer| location
+  exhausted -->|Change box/layer| location
+  ready -->|Finish| prior
+  completed -->|Finish after handling| prior
+  exception -->|Finish| prior
+  exhausted -->|Finish| prior
