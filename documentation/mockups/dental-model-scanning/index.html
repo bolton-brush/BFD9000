@@ -3,59 +3,43 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dental study model scanning — BFD9000 mockup</title>
+  <title>Dental model scanning — BFD9000 demo</title>
   <link rel="stylesheet" href="../../../bfd9000_web/archive/static/css/output.css">
   <link rel="stylesheet" href="mockup.css">
   <script src="mockup.js" defer></script>
 </head>
-<body class="bg-neutral-content md:p-8 p-4 min-h-screen flex flex-col">
-  <!-- Browser-only workflow proposal; not a Django template or a scanner client. -->
-  <div class="card shadow-sm bg-base-100 app-shell">
-    <header class="app-header border-b-2 border-primary">
-      <div class="brand"><span class="text-3xl font-bold leading-none">BFD9000</span><span class="version">workflow mockup</span></div>
-      <span class="operator">Synthetic operator · no login</span>
+<body>
+  <!-- Browser-only proposal: no scanner, network requests or archive records. -->
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand"><strong>BFD9000</strong><span>Dental model scanning</span><span class="demo-badge">Local demo</span></div>
+      <button type="button" class="btn btn-ghost" id="exit-scanning" data-action="exit" hidden>Exit scanning</button>
     </header>
-    <div class="app-layout">
-      <nav aria-label="Archive" class="sidebar bg-base-300">
-        <ul class="menu">
-          <li><button type="button" disabled>Subjects</button></li>
-          <li><button type="button" disabled>Encounters</button></li>
-          <li><button type="button" class="menu-active" id="records-nav">Records</button></li>
-          <li><button type="button" disabled>Physical</button></li>
-        </ul>
-        <p class="sidebar-note">Illustrative navigation<br>Records view only</p>
-      </nav>
-      <main>
-        <div class="simulation-banner"><strong>Static simulation</strong><span>Synthetic examples only. No scanner, upload, API or backend storage.</span></div>
-        <div id="persistence-note" class="persistence-note">Progress is stored only in this browser (localStorage); it is not a durable archive record.</div>
-        <div id="screen"></div>
-        <details class="demo-controls">
-          <summary>Demo controls</summary>
-          <p>These controls affect this mockup only. Time advances while the scan screen is open; leaving or refreshing pauses the simulation until you reconnect.</p>
-          <div class="actions">
-            <button type="button" class="btn btn-sm btn-outline" id="advance-demo">Advance simulated status</button>
-            <button type="button" class="btn btn-sm btn-outline" id="fail-demo">Fail next save</button>
-            <button type="button" class="btn btn-sm btn-ghost" id="reset-demo">Reset demo</button>
-          </div>
-          <p id="demo-note" role="status"></p>
-        </details>
-      </main>
-    </div>
-    <footer class="app-footer">Proposed dental study model workflow · entry-point placement and handling instructions remain provisional.</footer>
+    <main id="screen"></main>
+    <footer class="app-footer">
+      <p>Simulation only · no scanner or archive connection. Draft placement and handling instructions; not an approved physical procedure.</p>
+      <p id="persistence-note">Progress stays in this browser only.</p>
+    </footer>
   </div>
   <div id="announcer" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
-  <dialog id="disposition-dialog" class="modal">
-    <form id="disposition-form" class="modal-box">
-      <h2 class="card-title">Missing or broken model</h2>
+  <dialog id="exit-dialog" aria-labelledby="exit-title">
+    <h2 id="exit-title">Pause scanning?</h2>
+    <p id="exit-message"></p>
+    <p class="muted">Press Escape to keep scanning.</p>
+    <div id="exit-actions" class="dialog-actions"></div>
+  </dialog>
+  <dialog id="disposition-dialog" aria-labelledby="disposition-title">
+    <form id="disposition-form">
+      <h2 id="disposition-title">What is wrong with this model?</h2>
       <p id="disposition-model"></p>
-      <label class="field-label" for="disposition-type">Disposition</label>
-      <select id="disposition-type" class="select select-bordered" required><option value="missing">Missing</option><option value="broken">Broken</option></select>
-      <label class="field-label" for="disposition-reason">Reason / observation</label>
-      <textarea id="disposition-reason" class="textarea textarea-bordered" rows="3" required maxlength="240" placeholder="Describe the issue; do not enter real subject data."></textarea>
-      <p class="muted">Confirmation records a local demo disposition, not a successful scan. The model will be excluded from this demo queue.</p>
-      <div class="modal-action"><button type="button" class="btn" id="cancel-disposition">Cancel</button><button type="submit" class="btn btn-primary">Confirm not scanned</button></div>
+      <label for="disposition-type">Model problem</label>
+      <select id="disposition-type" required><option value="missing">Missing — cannot find it</option><option value="broken">Broken — cannot scan it</option></select>
+      <label for="disposition-reason">What did you find?</label>
+      <textarea id="disposition-reason" rows="3" required maxlength="240" placeholder="Describe the problem. Use demo information only."></textarea>
+      <p class="muted">This records a local missing or broken outcome, not a successful scan. If you removed the model, return it to its original location before continuing.</p>
+      <div class="dialog-actions"><button type="button" class="btn" id="cancel-disposition">Go back</button><button type="submit" class="btn btn-primary">Record problem — next</button></div>
     </form>
   </dialog>
-  <noscript><p>This clickable mockup requires JavaScript. No real scanning is available.</p></noscript>
+  <noscript><p>This local demo requires JavaScript. No real scanning is available.</p></noscript>
 </body>
 </html>

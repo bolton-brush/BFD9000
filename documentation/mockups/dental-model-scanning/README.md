@@ -1,103 +1,113 @@
-# Dental study model scanning — design prototype
+# Dental study model scanning — focused wizard prototype
 
-A static browser prototype for curators and scanning staff to review a **possible
-driver-backed 3D acquisition path** in BFD9000. It explores the physical scanning loop,
-identity checks and interruption recovery, not a production scanner interface.
+A static design for a possible BFD9010-driven 3D scanning workflow in BFD9000. It is
+intended to be understandable without prior software training: one task at a time, large
+instructions and one obvious main action. That is a design goal, **not a verified
+usability or safe-handling claim**.
 
-[Milestone 1](../../architecture/milestone-1.md) still permits manual, one-at-a-time
-STL/PLY upload through Add Record, including PLY from scanner software. A working 3D
-driver is **not a milestone-1 gate**. The intended driver belongs inside BFD9010; see
+Manual one-at-a-time STL/PLY uploads through Add Record remain sufficient for
+[Milestone 1](../../architecture/milestone-1.md). This prototype does not make a working
+driver an additional completion requirement. See
 [data acquisition](../../architecture/data-acquisition.md).
 
-## Open for review
+## Open the prototype
 
-Use a full repository checkout: shared CSS lives elsewhere in the repository, so an
-HTML-only download is insufficient. Open this folder's `index.html` directly in a
-browser; no application server, credentials or scanner should be needed. If local-file
-restrictions interfere, run this from the repository root:
+Open [index.html](index.html) from a full checkout; it uses the application's existing
+stylesheet elsewhere in the repository. No server, login or scanner is needed. If
+local-file restrictions interfere, run from the repository root:
 
 ```sh
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-On the same machine, open
-<http://127.0.0.1:8765/documentation/mockups/dental-model-scanning/>. Stop the optional
-server with Ctrl+C. This serves checkout files on loopback only.
+Open <http://127.0.0.1:8765/documentation/mockups/dental-model-scanning/> on that
+machine. Stop the optional server with Ctrl+C; it serves checkout files on loopback.
 
-The prototype simulates driver actions and asynchronous events. Any retained demo
-progress is browser `localStorage` only: it is not a server-side session, a saved
-clinical record or proof of scanner completion. Storage may be cleared or unavailable;
-local-file and HTTP origins need not share progress. Use fictional data only. The steps
-below are the intended review flow, not a claim that every control has been implemented
-or verified. The prototype cannot establish backend durability.
+All inventory is fictional. Scanning and saving are simulated; no scan file or archive
+record is created. Progress is browser-local `localStorage`, not backend durability.
+Storage may be unavailable or cleared, and local-file/HTTP origins need not share it.
 
-## Frozen review sequence
+## Focus and action hierarchy
 
-These stable screen IDs are **design names**, not promised DOM IDs, routes or
-implementation state names. The single diagram source is [flow.mmd](flow.mmd), a
-portable Mermaid flowchart; render it with Mermaid 11 without a CDN dependency.
+- **Inside the wizard:** show only the current scanning task. Hide archive navigation,
+  collection tables, location-changing controls and demo controls. Other work requires
+  **Exit scanning** first.
+- **One obvious main action:** choose a location, scan the prepared model, wait for the
+  job, or confirm return and move to the next model. Do not scatter equivalent routes
+  around the screen.
+- **Large essentials:** subject, encounter age, upper/lower jaw and Box/Layer stay
+  together; instructions are short, numbered and paired with the positioning figure.
+- **Problems are secondary:** a quiet “There's a problem” action opens Missing/Broken
+  reporting. Those outcomes are not successful scans.
+- **Upcoming models appear while waiting:** the timetable helps staff prepare while
+  scanning, without competing with preparation/removal instructions in other steps.
+- **Outside the wizard:** resume, choose another location when safe, or use separate
+  demo controls. Entry-point placement in the real application is still undecided.
 
-| Design screen ID | Intended operator experience and transition                                                                                                                                                                                                                                                                                                   |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `entry`          | Find **Scan Dental Study Models**; its placement in the application is undecided. Start a session or resume the last one. Finish returns to the view from which scanning was entered.                                                                                                                                                         |
-| `location`       | For a new session, select **Box** and **Layer**. Resume bypasses this selection when the location is known, restoring the outstanding task or in-flight job rather than assuming a fresh scan. **Change box/layer** revisits this screen when safe.                                                                                           |
-| `ready`          | Automatically prompt the next unscanned model, for example **Lower / Mandibular — Subject R190 — age 11y1m — Box A, Layer 2**. Show identity, storage location and draft placement figures: **notch toward operator; model toward operator**. Allow an optional GIF/video placeholder. Place the model, close the door, then choose **Scan**. |
-| `scanning`       | Show asynchronous scan and save status. A timetable-style **Next** list lets staff identify and prepare upcoming models while the current scan runs; it does not authorize opening an active scanner or advancing the current record. Errors offer reconciliation and retry, not a silent skip.                                               |
-| `completed`      | Only after record-save confirmation, show removal, handling and return-to-location instructions. After handling, choose **Next** for the next unscanned model in the same box/layer, or **Finish** to return to the prior view.                                                                                                               |
-| `exception`      | Report **Missing** or **Broken** with the model identity and reason. Retain the exception separately from successful scans; continue to the next eligible model, change location or finish. Failed scan/save attempts remain retryable without becoming scanned.                                                                              |
-| `exhausted`      | Say there are no eligible unscanned models in the selected location; unresolved exceptions remain visible. Choose another box/layer or Finish; do not imply all collection models were scanned.                                                                                                                                               |
+## Review flow
+
+The names below are design labels, not promised routes or implementation identifiers.
+[flow.mmd](flow.mmd) is the single Mermaid 11 flowchart source.
+
+| Screen            | Operator task                                                                                                                                                                             |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entry             | Start Scan Dental Study Models or resume the known session. Application placement is provisional.                                                                                         |
+| Location          | Enter Box and Layer for a new session. Resume bypasses this when already known.                                                                                                           |
+| Prepare           | Match the lower/mandibular or upper/maxillary model to the subject and age. Follow the orientation figure, place the model, close the door, then Scan.                                    |
+| Scanning / saving | Wait; prepare the Next models without loading another into the active scanner. A scan is not marked saved until saving succeeds.                                                          |
+| Return            | Wait for safe-to-open, remove the model and return it to its labeled Box/Layer. Confirm return to continue, or finish through the exit path.                                              |
+| Problem           | Record Missing/Broken with the identity and reason; retain it separately and move to the next eligible model. Save failure offers retry of the existing capture, not another acquisition. |
+| Done / unknown    | Distinguish an exhausted sample queue from a location with no demo inventory. Exit before selecting another location.                                                                     |
+
+Exit preserves the outstanding task. Exiting a completed scan must not bypass removal
+and return: resume restores that task unless return was explicitly confirmed. Exiting an
+active job is not cancellation; resume reconciles the existing simulated job rather than
+starting another scan.
 
 ## Fictional inventory and draft physical guidance
 
-The demo inventory contains R190 lower/mandibular and upper/maxillary models at 11y1m
-and 12y1m in Box A, Layer 2, and both arches at 13y1m in Box B, Layer 1. These are
-fictional examples, not collection facts or an agreed queue. Other locations show
-unknown inventory rather than an invented list. The prompt should keep subject,
-encounter age, jaw and physical location together. Do not confuse archive record type
-with a legacy image-type code.
+Sample locations are Box A / Layer 2 (R190, both arches at 11y1m and 12y1m) and Box B /
+Layer 1 (R190, both arches at 13y1m). Other locations have unknown demo inventory, not
+an inferred empty physical box. Queue order is illustrative.
 
-**All placement figures and physical-handling copy are draft, not an approved standard
-operating procedure (SOP).** Suggested review copy: “Confirm the model matches the
-prompt. Orient the notch toward you and the model toward you as shown. Place it, close
-the door, then Scan.” After confirmed completion: “Wait for the scanner's safe-to-open
-indication. Remove the model using approved handling practice, check its identity and
-return it to its labeled Box/Layer position.” The illustration must clarify which object
-has the notch and what “model toward you” means; do not treat these phrases as
-equipment-specific safety instructions. No actual GIF/video asset or validated scanner
-interlock is supplied by this design.
+Placement uses a **round scanner table** with its notch toward the operator. The cast
+silhouette switches with the requested jaw: a rounded anterior base for the
+lower/mandibular model and an angular, pointed anterior base for the upper/maxillary
+model. This distinction follows the trimmed-cast reference, not a generic tooth-arch
+outline.[1] The model's front faces the operator in both drawings.
 
-## Intended backend contract — not implemented by this static demo
+The figure and all physical-handling instructions are **draft, not an approved SOP**.
+Check the schematic against this collection's actual casts and scanner before use.
+Scanner-specific positioning, safe-to-open behavior and handling must be validated. No
+instructional GIF/video or interlock is supplied. Reducing software complexity does not
+remove the need for approved physical guidance.
 
-- Save sessions server-side with the location, current model, queue position,
-  exceptions, job identity and originating view, so another visit can durably resume.
-- Bind each asynchronous job to the session, exact model/encounter and acquisition
-  attempt. On resume, reconcile that identity with scanner and record state before
-  enabling another scan. Never attach a late result to whichever model is now visible.
-- Poll a backend status resource or receive pushed events; the transport and timings
-  remain design choices. Separate acquisition completion from record-save confirmation.
-- Do not mark scanned or advance until the backend confirms the record was saved under
-  the shared archive/DICOM rules. A save failure retains the current task.
-- Make retries idempotent: repeated requests or reconnects must not create duplicate
-  jobs or records; reconcile an uncertain attempt before issuing another acquisition.
-- Missing/broken exceptions are not scanned records. Persist their reason and identity;
-  leave review/revisit possible rather than erasing them from the inventory.
-- Leaving while a job runs must be safe: preserve the job and session, explain that
-  navigation is not cancellation, and reconcile on return. Do not silently start a
-  second job or promise that closing the browser stops hardware. Change location only
-  after the active job is reconciled and physical handling is safe.
+## Intended integration contract — not implemented here
 
-## Review questions and acceptance walkthrough
+Save sessions and job identities server-side. Bind results to the exact model and
+attempt, reconcile uncertain jobs on resume, and make retries idempotent. Separate
+acquisition from successful record/DICOM storage. Persist missing/broken outcomes
+without erasing the model from the inventory. Navigation must not silently cancel
+hardware or allow a second overlapping acquisition. Changing location requires a
+resolved job and safe physical handling.
 
-- Where should the entry live, and which prior view should Finish restore?
-- How is inventory supplied and ordered within a Box/Layer? Which exceptions should
-  remain eligible on a later visit? The example order and timetable are not
-  requirements.
-- Who validates orientation figures, removal/return copy, safe-to-open behavior and any
-  future GIF/video against the actual scanner and collection-handling practice?
-- Walk a new session, a known-location resume, a scan/save failure and retry, a
-  Missing/Broken report, a location change, queue exhaustion and Finish. During a scan,
-  inspect the Next list; leave and return to check how the demo represents resumption.
-- In a real integration, repeat interruption cases against server-side session/job state
-  and saved records. Browser persistence or a simulated success is insufficient.
+## Review questions and acceptance
 
-The walkthrough is an acceptance proposal, not recorded test evidence or SOP approval.
+- Can a new operator identify the correct model and next action without explanation? Run
+  observed novice walkthroughs before claiming this is established.
+- Are the primary action and identity readable at the actual scanner workstation, and is
+  the main action visible without scrolling at the intended screen size?
+- Where does the real entry live, how is inventory ordered, and which exceptions need a
+  later revisit?
+- Who validates the figure, handling text and any media for the actual scanner?
+- Exercise start, resume, scan/save, return, exit while running, failure/retry,
+  Missing/Broken, exhausted/unknown location and location change after exit.
+
+Real driver, backend durability and saved-record behavior require separate integration
+checks. Browser-local simulation does not establish them.
+
+## Sources
+
+[1]
+https://www.augusta.edu/dentaltable/pdfs/patientexam/1-12-3TrimmingandMarkingStudyCasts.pdf
+— Study Casts: Trimming and Marking

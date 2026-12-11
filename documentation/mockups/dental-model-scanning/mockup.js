@@ -1,31 +1,31 @@
-/* Browser runtime for the proposed dental-model workflow, not a scanner integration.
- * Implements synthetic queues, timed status changes and browser-local resumption.
- * No network requests are made. Refresh pauses simulated work until reconnection.
+/* Browser-only dental-model wizard: synthetic queues and local resumption.
+ * No scanner or archive connection. Exit and refresh pause simulated active work;
+ * reconnection continues the same stage, and save retry never scans again.
  */
 (() => {
   'use strict';
   const STORAGE_KEY = 'bfd9000.dental-model-scanning.mockup.v1';
   const inventory = {
     'A:2': [
-      { id: 'a2-l', subject: 'R190', age: '11y1m', arch: 'Lower', term: 'mandibular' },
-      { id: 'a2-u', subject: 'R190', age: '11y1m', arch: 'Upper', term: 'maxillary' },
-      { id: 'a2-l2', subject: 'R190', age: '12y1m', arch: 'Lower', term: 'mandibular' },
-      { id: 'a2-u2', subject: 'R190', age: '12y1m', arch: 'Upper', term: 'maxillary' }
+      { id: 'a2-l', subject: 'R190', age: '11y1m', arch: 'Lower', term: 'Mandibular' },
+      { id: 'a2-u', subject: 'R190', age: '11y1m', arch: 'Upper', term: 'Maxillary' },
+      { id: 'a2-l2', subject: 'R190', age: '12y1m', arch: 'Lower', term: 'Mandibular' },
+      { id: 'a2-u2', subject: 'R190', age: '12y1m', arch: 'Upper', term: 'Maxillary' }
     ],
     'B:1': [
-      { id: 'b1-l', subject: 'R190', age: '13y1m', arch: 'Lower', term: 'mandibular' },
-      { id: 'b1-u', subject: 'R190', age: '13y1m', arch: 'Upper', term: 'maxillary' }
+      { id: 'b1-l', subject: 'R190', age: '13y1m', arch: 'Lower', term: 'Mandibular' },
+      { id: 'b1-u', subject: 'R190', age: '13y1m', arch: 'Upper', term: 'Maxillary' }
     ]
   };
-  const fresh = () => ({ version: 1, stage: 'location', location: null, current: null, outcomes: {}, failNext: false, returned: false });
+  const fresh = () => ({ version: 1, stage: 'location', location: null, current: null, outcomes: {}, failNext: false, returned: false, view: 'entry' });
   let state = fresh();
-  let view = 'records';
   let connected = false;
   let timer = null;
-  let changeFrom = null;
+  let choosing = false;
   let storageAvailable = true;
   const screen = document.querySelector('#screen');
   const dialog = document.querySelector('#disposition-dialog');
+  const exitDialog = document.querySelector('#exit-dialog');
   const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
@@ -33,27 +33,32 @@
     if (saved && saved.version === 1 && stages.includes(saved.stage) && saved.outcomes && typeof saved.outcomes === 'object') {
       const validLocation = saved.location === null || (typeof saved.location?.box === 'string' && typeof saved.location?.layer === 'string');
       const validCurrent = saved.current === null || Object.values(inventory).flat().some(item => item.id === saved.current);
-      if (validLocation && validCurrent) { state = saved; view = 'workflow'; }
+      if (validLocation && validCurrent) state = { ...saved, view: saved.view || (saved.stage === 'location' ? 'entry' : 'workflow') };
     }
   } catch { storageAvailable = false; }
   const active = () => ['acquiring', 'saving'].includes(state.stage);
+  const locked = () => active() || ['completed', 'failure'].includes(state.stage);
   const key = () => state.location ? `${state.location.box}:${state.location.layer}` : '';
   const rows = () => inventory[key()] || [];
   const model = () => rows().find(item => item.id === state.current);
   const locationText = () => state.location ? `Box ${escape(state.location.box)} · Layer ${escape(state.location.layer)}` : 'No location selected';
-  const button = (action, label, style = '', disabled = false) => `<button type="button" class="btn btn-sm ${style}" data-action="${action}" ${disabled ? 'disabled' : ''}>${label}</button>`;
+  const button = (action, label, style = '') => `<button type="button" class="btn ${style}" data-action="${action}">${label}</button>`;
+  const primary = (action, label) => button(action, label, 'btn-primary primary-action');
+  const heading = title => `<h1 tabindex="-1">${title}</h1>`;
   const announce = text => { document.querySelector('#announcer').textContent = text; };
   function persist() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
     catch { storageAvailable = false; }
     document.querySelector('#persistence-note').textContent = storageAvailable
-      ? 'Progress is stored only in this browser (localStorage); it is not a durable archive record.'
-      : 'Browser storage is unavailable. Progress lasts only until this page is closed or refreshed.';
+      ? 'Progress stays in this browser only; it is not an archive record.'
+      : 'Browser storage unavailable. Progress will be lost on refresh or close.';
   }
   function stopTimer() { clearTimeout(timer); timer = null; }
   function schedule() {
     stopTimer();
-    if (active() && connected && view === 'workflow') timer = setTimeout(advance, state.stage === 'acquiring' ? 7000 : 5000);
+    if (active() && connected && state.view === 'workflow' && !exitDialog.open) {
+      timer = setTimeout(advance, state.stage === 'acquiring' ? 7000 : 5000);
+    }
   }
   function nextModel() {
     const next = rows().find(item => !state.outcomes[item.id]);
@@ -62,7 +67,7 @@
     state.returned = false;
   }
   function advance() {
-    if (!active() || view !== 'workflow' || !connected) return;
+    if (!active() || state.view !== 'workflow' || !connected) return;
     if (state.stage === 'acquiring') state.stage = 'saving';
     else if (state.failNext) { state.stage = 'failure'; state.failNext = false; }
     else {
@@ -71,112 +76,173 @@
       state.returned = false;
     }
     persist(); render(); schedule();
-    announce(state.stage === 'saving' ? 'Acquisition finished. Saving the simulated scan; not yet scanned.' : state.stage === 'failure' ? 'Save failed. Model is not scanned. Retry saving without acquiring again.' : 'Simulated save succeeded. Remove and return the model.');
-  }
-  function heading(title, description, actions = '') {
-    return `<div class="page-heading"><div><div class="eyebrow">Dental study models</div><h1 tabindex="-1">${title}</h1><p class="muted">${description}</p></div><div class="actions">${actions}</div></div>`;
+    announce(state.stage === 'saving' ? 'Saving. Not yet marked scanned.' : state.stage === 'failure' ? 'Save failed. Retry saving this capture.' : 'Demo save complete. Return this model before continuing.');
   }
   function identity(item) {
-    return `<div class="arch-name">${item.arch} model<small>${item.term} arch</small></div><dl class="identity"><div><dt>Subject · synthetic</dt><dd>${item.subject}</dd></div><div><dt>Age at encounter</dt><dd>${item.age}</dd></div><div class="location"><dt>Original storage location</dt><dd>${locationText()}</dd></div></dl>`;
+    return `<section class="identity" aria-label="Current model">
+      <div class="subject">${item.subject}<small>Age ${item.age}</small></div>
+      <div class="arch">${item.arch} model<small>${item.term} = ${item.arch.toLowerCase()} jaw</small></div>
+      <div class="location">${locationText()}</div>
+    </section>`;
   }
-  function queue() {
-    const pending = rows().filter(item => !state.outcomes[item.id] && item.id !== state.current);
-    const current = model();
-    const queueRows = [...(current ? [current] : []), ...pending].slice(0, 4);
-    return `<aside class="card work-card bg-base-100"><div class="card-body"><h2 class="card-title">Next queue</h2><p class="aside-note">${locationText()}<br>Prepare upcoming models while scanning. Keep identities and storage positions paired; load only one model after the current model is returned.</p><div class="queue-wrap"><table class="table table-sm queue-table"><thead><tr><th scope="col">Order</th><th scope="col">Model</th><th scope="col">State</th></tr></thead><tbody>${queueRows.map((item, index) => `<tr class="${item.id === state.current ? 'current' : ''}"><td>${item.id === state.current ? 'Now' : `Next ${current ? index : index + 1}`}</td><td><strong>${item.subject}</strong> · ${item.age}<small>${item.arch} / ${item.term}</small></td><td>${item.id === state.current ? ({ acquiring: 'Acquiring', saving: 'Saving', completed: 'Saved', failure: 'Not saved', place: 'Place model' }[state.stage] || 'Current') : 'Unscanned'}</td></tr>`).join('') || '<tr><td colspan="3">No models waiting.</td></tr>'}</tbody></table></div><p class="aside-note">${rows().filter(item => state.outcomes[item.id]?.disposition === 'scanned').length} saved · ${rows().filter(item => ['missing', 'broken'].includes(state.outcomes[item.id]?.disposition)).length} missing / broken</p>${dispositions()}</div></aside>`;
+  function locationForm() {
+    return `<form id="location-form"><div class="form-row">
+      <div><label for="box">Box</label><input id="box" name="box" maxlength="12" value="${escape(state.location?.box || '')}" required></div>
+      <div><label for="layer">Layer</label><input id="layer" name="layer" maxlength="12" value="${escape(state.location?.layer || '')}" required></div>
+      </div><p class="muted">Demo inventory: Box A / Layer 2 or Box B / Layer 1 only.</p>
+      <div class="task-actions">${button('sample-a', 'Use sample A / 2')}${button('sample-b', 'Use sample B / 1')}</div>
+      <button type="submit" class="btn btn-primary primary-action">Start scanning this location</button>
+      ${state.location ? button('cancel-location', 'Keep current session', 'btn-ghost') : ''}</form>`;
+  }
+  function renderEntry() {
+    const hasSession = Boolean(state.location);
+    screen.innerHTML = `<section class="entry">${heading('Dental model scanning')}
+      <p class="muted">Illustrative launch view. Its place in BFD9000 navigation is not decided.</p>
+      ${hasSession ? `<h2>Current local session</h2><p>${locationText()}${model() ? ` · ${model().subject} · ${model().age} · ${model().arch}` : ''}</p>
+      <p>${state.stage === 'completed' ? 'Saved; model still needs to be returned.' : active() ? 'Scan paused. Resume and reconnect to the same job.' : state.stage === 'failure' ? 'Save failed. Resume to retry the same capture.' : 'Resume where you left off.'}</p>
+      <div class="task-actions">${primary('open', 'Resume scanning')}${!locked() && !choosing ? button('change', 'Choose a different Box / Layer', 'btn-ghost') : ''}</div>` : '<p>Choose the box and layer you want to scan.</p>'}
+      ${!hasSession || choosing ? locationForm() : ''}
+      <details class="demo-controls"><summary>Demo controls</summary>
+      <p>These controls affect only local examples. Active work pauses on exit or refresh.</p>
+      <div class="task-actions">${button('fail-demo', state.failNext ? 'Next save will fail' : 'Fail next save')}
+      ${!locked() ? button('reset-demo', 'Reset demo', 'btn-ghost') : ''}</div>
+      ${dispositions()}</details></section>`;
   }
   function dispositions() {
-    const skipped = rows().filter(item => ['missing', 'broken'].includes(state.outcomes[item.id]?.disposition));
-    return skipped.length ? `<details><summary>Not-scanned dispositions (${skipped.length})</summary>${skipped.map(item => `<p class="aside-note"><strong>${item.subject} · ${item.age} · ${item.arch}: ${escape(state.outcomes[item.id].disposition)}</strong><br>${escape(state.outcomes[item.id].reason)}</p>`).join('')}</details>` : '';
-  }
-  function renderRecords() {
-    const hasSession = Boolean(state.location) || state.stage !== 'location';
-    screen.innerHTML = `${heading('Records', 'Illustrative previous view · synthetic encounter R190 / 11y1m')}
-      <section class="card work-card"><div class="card-body"><div class="actions" style="justify-content:space-between"><h2 class="card-title">Encounter records</h2>${button('open', hasSession ? 'Resume dental model scanning' : 'Scan Dental Study Models', 'btn-primary')}</div><p class="draft">Entry-point placement is provisional. This Records view illustrates a possible launch point, not an agreed navigation decision.</p><div class="queue-wrap"><table class="table table-sm"><thead><tr><th>Subject</th><th>Age</th><th>Record type</th><th>Archive status</th></tr></thead><tbody><tr><td>R190</td><td>11y1m</td><td>Dental study models</td><td>No real records loaded</td></tr></tbody></table></div>${hasSession ? `<div class="status-panel"><strong>Local demo session retained</strong><p class="muted">${locationText()} · ${escape(state.stage)}. Resume returns to this stage, without asking for the location again.${active() ? ' Reconnect to continue the existing simulated job; do not start a second acquisition.' : ''}</p></div>` : ''}</div></section>`;
-  }
-  function renderLocation() {
-    screen.innerHTML = `${heading('Select Box & Layer', 'Choose the physical location for this scanning session.', changeFrom ? button('cancel-location', 'Keep current location', 'btn-ghost') : button('exit', 'Finish / return to Records', 'btn-ghost'))}<div class="work-grid"><section class="card work-card"><form id="location-form" class="card-body"><h2 class="card-title">Storage location</h2><div class="form-row"><div><label class="field-label" for="box">Box</label><input id="box" name="box" class="input input-bordered" placeholder="e.g. A" value="${escape(state.location?.box || '')}" maxlength="12" required></div><div><label class="field-label" for="layer">Layer</label><input id="layer" name="layer" class="input input-bordered" placeholder="e.g. 2" value="${escape(state.location?.layer || '')}" maxlength="12" required></div></div><p class="muted">Sample inventory is available only for Box A / Layer 2 and Box B / Layer 1. Other locations show no demo inventory.</p><div class="actions">${button('sample-a', 'Use sample A / 2', 'btn-outline')}${button('sample-b', 'Use sample B / 1', 'btn-outline')}</div><div class="card-actions"><button type="submit" class="btn btn-primary">Find next unscanned model</button></div></form></section><aside class="status-panel"><h2>One location at a time</h2><p class="muted">A resumed session keeps its Box & Layer and current model. Selecting another location preserves earlier local scan outcomes.</p></aside></div>`;
+    const skipped = Object.entries(state.outcomes).filter(([, outcome]) => ['missing', 'broken'].includes(outcome.disposition));
+    return skipped.map(([id, outcome]) => {
+      const item = Object.values(inventory).flat().find(row => row.id === id);
+      return item ? `<p>${item.subject} · ${item.age} · ${item.arch}: <strong>${escape(outcome.disposition)}</strong> — ${escape(outcome.reason)}</p>` : '';
+    }).join('');
   }
   function placement() {
-    return `<h2 class="subheading">Place the model</h2><div class="placement"><div class="schematic" role="img" aria-label="Conceptual scanner table: model facing the operator; table notch on the operator side. Not an anatomical illustration."><span>SCANNER TABLE · TOP VIEW</span><div class="table-top"><div class="model-block">MODEL<br>facing ↓</div></div><span>Notch ↓ toward operator</span><strong>OPERATOR</strong></div><ol class="instruction-list"><li>Identify the subject, age and arch above.</li><li>Place this model on the table with the model facing the operator.</li><li>Orient the table notch toward the operator.</li><li>Close the scanner door before clicking Scan.</li></ol></div><div class="draft"><strong>Draft placement instruction — not a validated handling procedure.</strong> Schematic shows orientation only; scanner-specific positioning and safe handling require review.</div><div class="media-placeholder"><span class="placeholder-symbol" aria-hidden="true">▷</span><div><strong>Instructional GIF / video — placeholder</strong><br>No instructional media has been supplied or approved.</div></div><label class="check-row"><input id="placement-confirm" type="checkbox" class="checkbox checkbox-primary checkbox-sm"><span>I have checked the identity, arch and placement shown above.</span></label><div class="card-actions">${button('missing', 'Missing / broken model', 'btn-outline')}${button('scan', 'Ready — Scan', 'btn-primary', true)}</div>`;
+    const upper = model().arch === 'Upper';
+    const outline = upper
+      ? 'M 62 45 L 118 45 L 134 61 L 134 94 L 90 132 L 46 94 L 46 61 Z'
+      : 'M 62 45 L 118 45 L 134 61 L 134 94 Q 134 132 90 132 Q 46 132 46 94 L 46 61 Z';
+    return `<div class="placement">
+      <div class="schematic">
+        <svg viewBox="0 0 180 190" data-arch="${model().term.toLowerCase()}" role="img" aria-label="Draft ${model().arch.toLowerCase()} model base: ${upper ? 'pointed' : 'rounded'} front faces you; round table notch toward you. Not anatomically accurate.">
+          <path class="scanner-table" d="M 82 164 A 78 78 0 1 1 98 164 L 98 153 L 82 153 Z" />
+          <path class="cast-outline" d="${outline}" />
+          <path class="inner-arch" d="M 65 72 L 65 92 Q 90 122 115 92 L 115 72" />
+          <path class="facing-arrow" d="M 90 135 V 146 M 85 141 L 90 146 L 95 141" />
+          <text x="90" y="186" text-anchor="middle">Notch ↓ toward you</text>
+        </svg><strong>You / operator</strong>
+        <span>Draft base outline · verify against this collection; not anatomically accurate</span>
+      </div>
+      <ol class="instruction-list"><li>Check the subject, age and jaw shown above.</li><li>Place this model facing you; table notch toward you.</li><li>Close the scanner door.</li></ol>
+      </div><div class="task-actions">${primary('scan', 'Model placed, door closed — Scan')}
+      <button type="button" class="problem" data-action="missing">There’s a problem</button></div>`;
+  }
+  function queue() {
+    const pending = rows().filter(item => !state.outcomes[item.id] && item.id !== state.current).slice(0, 3);
+    return `<aside><h2>Prepare next</h2><p class="muted">${locationText()} · Keep each model with its identity. Do not load it yet.</p>
+      ${pending.length ? `<table class="queue-table"><thead><tr><th>Order</th><th>Subject / age</th><th>Jaw</th></tr></thead><tbody>
+      ${pending.map((item, index) => `<tr><td>Next ${index + 1}</td><td><strong>${item.subject}</strong><small>${item.age}</small></td><td>${item.arch}</td></tr>`).join('')}
+      </tbody></table>` : '<p>No more models waiting here.</p>'}</aside>`;
   }
   function status() {
-    const currentStage = state.stage === 'acquiring' ? 0 : state.stage === 'saving' ? 1 : 2;
-    return `<div class="status-panel"><h2>${state.stage === 'acquiring' ? 'Acquiring model' : 'Saving scan'}</h2><p class="muted">${state.stage === 'acquiring' ? 'Keep the model in position. No scan has been saved.' : 'Acquisition is finished. Waiting for simulated save success before marking this model scanned.'}</p></div><ol class="stage-list">${[['Acquiring', 'Simulated capture · about 7 seconds'], ['Saving', 'Simulated save · about 5 seconds'], ['Completed', 'Only after save succeeds']].map(([label, note], i) => `<li class="${i === currentStage ? 'stage-current' : ''}"><span class="stage-dot">${i < currentStage ? '✓' : i + 1}</span><div><strong>${label}</strong><small>${note}</small></div></li>`).join('')}</ol>${!connected ? `<div class="draft"><strong>Reconnect to existing demo job</strong><br>The simulation paused on exit or refresh. A real reconnection would query the existing job; no backend reconnection is implemented here.</div>${button('reconnect', 'Reconnect to simulated job', 'btn-primary')}` : '<p class="muted">Simulation running. You may prepare the next model, but do not place it on the scanner yet.</p>'}<p class="muted">Changing location and missing/broken actions are unavailable until the active job resolves.</p>`;
-  }
-  function completed() {
-    return `<div class="status-panel"><h2>Scan completed · saved locally in demo</h2><p class="muted">Simulated save succeeded. This does not create an archive record or a scan file.</p></div><h2 class="subheading">Remove & return this model</h2><p>Wait for the scanner's safe-to-open indication, then remove the model and return it to <strong>${locationText()}</strong>, its original storage location.</p><p class="draft"><strong>Draft removal / return instruction.</strong> Safe handling, scanner release and exact storage procedure require approval before use with physical models.</p><label class="check-row"><input id="returned-confirm" type="checkbox" class="checkbox checkbox-primary checkbox-sm" ${state.returned ? 'checked' : ''}><span>I have removed this model and returned it to its original box and layer.</span></label><div class="card-actions">${button('finish', 'Finish / return to Records', 'btn-outline', !state.returned)}${button('next', 'Continue to next model', 'btn-primary', !state.returned)}</div>`;
-  }
-  function failure() {
-    return `<div class="status-panel error-panel" role="alert"><h2>Save failed · not scanned</h2><p class="muted">The simulated acquisition finished, but saving failed. This model is still unscanned. Keep it in place while resolving this demo job.</p></div><p class="muted">Retry saving the existing simulated capture. This does not start another acquisition.</p><div class="actions">${button('retry', 'Retry save', 'btn-primary')}${button('exit', 'Save session & exit', 'btn-outline')}</div><p class="draft">Demo retry uses retained local state only. Real capture recovery and durable job reconnection are not implemented.</p>`;
+    return `<div class="monitor"><section class="status-panel"><h2>${connected ? 'Keep the door closed' : 'Reconnect to continue'}</h2>
+      <p>${state.stage === 'acquiring' ? 'Leave this model in position while scanning.' : 'The capture is finished. Waiting for the save to succeed.'}</p>
+      <p>Not marked scanned yet.</p>
+      ${!connected ? `<p class="muted">The demo paused on exit or refresh. Continue the same job, not a new scan.</p>${primary('reconnect', 'Reconnect to this job')}` : ''}
+      </section>${queue()}</div>`;
   }
   function renderWorkflow() {
-    if (state.stage === 'location') { renderLocation(); return; }
+    if (state.stage === 'location') { state.view = 'entry'; renderEntry(); return; }
+    if (state.stage !== 'empty' && !model()) { nextModel(); persist(); }
+    if (state.stage === 'empty') {
+      const unknown = !Object.hasOwn(inventory, key());
+      screen.innerHTML = `${heading(unknown ? 'No demo inventory here' : 'This location is finished')}
+        <p>${locationText()}</p><p>${unknown ? 'This demo does not know what is stored here. It does not mean the physical location is empty.' : 'Every sample model here has been saved or recorded separately as missing or broken.'}</p>
+        ${primary('finish', 'Finish')}`;
+      return;
+    }
     const item = model();
-    if (state.stage !== 'empty' && !item) { nextModel(); persist(); }
-    const isEmpty = state.stage === 'empty';
-    const unknown = !Object.hasOwn(inventory, key());
-    const title = isEmpty ? (unknown ? 'No demo inventory for this location' : 'Location queue exhausted') : ({ place: 'Prepare the next model', acquiring: 'Scan in progress', saving: 'Scan in progress', completed: 'Return the model', failure: 'Save needs attention' }[state.stage]);
-    const topActions = `${!active() && state.stage !== 'completed' && state.stage !== 'failure' ? button('change', 'Change Box & Layer', 'btn-outline') : ''}${button('exit', active() ? 'Save session & exit' : 'Pause / save session & exit', 'btn-ghost')}`;
-    screen.innerHTML = `${heading(title, `${locationText()} · ${active() ? 'One active simulated job' : 'Location stays selected throughout this session'}`, topActions)}<div class="work-grid"><section class="card work-card"><div class="card-body">${isEmpty ? `<div class="empty-panel"><h2>${unknown ? 'Inventory unknown' : 'No unscanned models remain'}</h2><p class="muted">${unknown ? 'This mockup has no inventory for the selected location. It does not infer that the physical location is empty. Choose sample A / 2 or B / 1 to try the workflow.' : 'All sample models here have either a successful simulated save or a separate missing / broken disposition. Not-scanned dispositions are not successful scans.'}</p></div><div class="actions">${button('change', 'Change Box & Layer', 'btn-primary')}${button('exit', 'Finish / return to Records', 'btn-outline')}</div>` : `${identity(model())}${state.stage === 'place' ? placement() : active() ? status() : state.stage === 'completed' ? completed() : failure()}`}</div></section>${queue()}</div>`;
+    const titles = { place: `Place the ${item.arch.toLowerCase()} model`, acquiring: 'Scanning …', saving: 'Saving …', completed: 'Return this model', failure: 'Retry saving this model' };
+    let content = '';
+    if (state.stage === 'place') content = placement();
+    else if (active()) content = status();
+    else if (state.stage === 'completed') content = `<p>Demo save complete.</p>
+      <ol class="instruction-list return-steps"><li>Wait for the scanner’s safe-to-open indication, then open the door.</li><li>Remove this model and return it to <strong>${locationText()}</strong>.</li></ol>
+      ${primary('next', 'Model returned — next')}`;
+    else content = `<section class="status-panel"><h2>Save failed — not scanned</h2>
+      <p>Keep this model in place. Retry saving the capture already taken; do not scan again.</p>
+      ${primary('retry', 'Retry save')}</section>`;
+    screen.innerHTML = `${heading(titles[state.stage])}${identity(item)}${content}`;
   }
   function render(focus = true) {
-    if (view === 'records') renderRecords(); else renderWorkflow();
-    document.querySelector('#advance-demo').disabled = !(active() && connected && view === 'workflow');
-    document.querySelector('#fail-demo').disabled = state.failNext;
-    document.querySelector('#demo-note').textContent = state.failNext ? 'The next simulated save will fail. Retry can then succeed.' : 'Automatic timings are illustrative, not scanner performance estimates.';
+    if (state.view === 'workflow') renderWorkflow(); else renderEntry();
+    document.querySelector('#exit-scanning').hidden = state.view !== 'workflow';
     if (focus) screen.querySelector('h1')?.focus({ preventScroll: true });
   }
   function exit() {
-    stopTimer(); connected = false;
-    if (changeFrom) { state.stage = changeFrom; changeFrom = null; }
-    view = 'records'; persist(); render();
-    announce('Session retained locally. Resume returns to the current stage.');
+    stopTimer(); connected = false; choosing = false;
+    state.view = 'entry'; persist(); render();
+    announce('Session retained locally. Resume returns to this stage.');
   }
-  screen.addEventListener('click', event => {
+  function askExit() {
+    stopTimer();
+    document.querySelector('#exit-message').textContent = `Your current stage and ${state.location ? `Box ${state.location.box} / Layer ${state.location.layer}` : 'location'} stay saved in this browser only. ${state.stage === 'completed' ? 'This model still needs to be returned. Pause keeps this return screen for later; it does not select the next model.' : active() ? 'The demo pauses this same job. Resume and reconnect; do not start a second scan.' : state.stage === 'failure' ? 'Resume to retry saving the same capture.' : 'Resume to continue from here.'}`;
+    document.querySelector('#exit-actions').innerHTML = state.stage === 'completed'
+      ? `${button('pause', 'Pause — return later')}${primary('finish-returned', 'Model returned — finish')}`
+      : `${button('continue', 'Keep scanning')}${primary('pause', 'Pause and exit')}`;
+    exitDialog.showModal();
+  }
+  document.addEventListener('click', event => {
     const target = event.target.closest('[data-action]');
     if (!target || target.disabled) return;
     const action = target.dataset.action;
-    if (action === 'open') { view = 'workflow'; render(); }
-    else if (action === 'exit') exit();
-    else if (action === 'change' && !active() && !['completed', 'failure'].includes(state.stage)) { changeFrom = state.stage; state.stage = 'location'; render(); }
-    else if (action === 'cancel-location' && changeFrom) { state.stage = changeFrom; changeFrom = null; render(); }
-    else if (action === 'sample-a' || action === 'sample-b') { document.querySelector('#box').value = action === 'sample-a' ? 'A' : 'B'; document.querySelector('#layer').value = action === 'sample-a' ? '2' : '1'; }
-    else if (action === 'scan' && state.stage === 'place' && document.querySelector('#placement-confirm')?.checked) { state.stage = 'acquiring'; connected = true; persist(); render(); schedule(); announce('Simulated acquisition started.'); }
-    else if (action === 'reconnect' && active()) { connected = true; render(); schedule(); announce('Reconnected to the existing simulated job. No new acquisition started.'); }
+    if (action === 'open') { choosing = false; state.view = 'workflow'; persist(); render(); }
+    else if (action === 'exit' && state.view === 'workflow') askExit();
+    else if (action === 'continue') exitDialog.close();
+    else if (action === 'pause') { exit(); exitDialog.close(); }
+    else if (action === 'finish-returned' && state.stage === 'completed') { state.returned = true; nextModel(); exit(); exitDialog.close(); }
+    else if (action === 'finish' && state.stage === 'empty') exit();
+    else if (action === 'change' && state.view === 'entry' && !locked()) { choosing = true; render(); }
+    else if (action === 'cancel-location') { choosing = false; render(); }
+    else if (action === 'sample-a' || action === 'sample-b') {
+      document.querySelector('#box').value = action === 'sample-a' ? 'A' : 'B';
+      document.querySelector('#layer').value = action === 'sample-a' ? '2' : '1';
+    }
+    else if (action === 'scan' && state.stage === 'place') { state.stage = 'acquiring'; connected = true; persist(); render(); schedule(); }
+    else if (action === 'reconnect' && active()) { connected = true; render(); schedule(); announce('Continuing the same demo job.'); }
     else if (action === 'retry' && state.stage === 'failure') { state.stage = 'saving'; connected = true; persist(); render(); schedule(); }
-    else if (action === 'missing' && state.stage === 'place') { document.querySelector('#disposition-model').textContent = `${model().subject} · ${model().age} · ${model().arch} / ${model().term}`; document.querySelector('#disposition-reason').value = ''; dialog.showModal(); }
-    else if (['next', 'finish'].includes(action) && state.stage === 'completed' && state.returned) { nextModel(); persist(); if (action === 'finish') exit(); else render(); }
-  });
-  screen.addEventListener('change', event => {
-    if (event.target.id === 'placement-confirm') screen.querySelector('[data-action="scan"]').disabled = !event.target.checked;
-    if (event.target.id === 'returned-confirm' && state.stage === 'completed') { state.returned = event.target.checked; persist(); screen.querySelectorAll('[data-action="next"],[data-action="finish"]').forEach(el => { el.disabled = !state.returned; }); }
+    else if (action === 'next' && state.stage === 'completed') { state.returned = true; nextModel(); persist(); render(); }
+    else if (action === 'missing' && state.stage === 'place') {
+      document.querySelector('#disposition-model').textContent = `${model().subject} · ${model().age} · ${model().arch} · Box ${state.location.box} / Layer ${state.location.layer}`;
+      document.querySelector('#disposition-reason').value = ''; dialog.showModal();
+    }
+    else if (action === 'fail-demo' && state.view === 'entry') { state.failNext = true; persist(); render(false); announce('Next demo save will fail.'); }
+    else if (action === 'reset-demo' && state.view === 'entry' && !locked()) {
+      if (!window.confirm('Reset all local demo progress and problem reports? No archive data is affected.')) return;
+      state = fresh(); choosing = false; persist(); render();
+    }
   });
   screen.addEventListener('submit', event => {
     if (event.target.id !== 'location-form') return;
     event.preventDefault();
+    if (locked()) return;
     const box = document.querySelector('#box').value.trim();
     const layer = document.querySelector('#layer').value.trim();
     if (!box || !layer) return;
-    state.location = { box, layer }; changeFrom = null; nextModel(); persist(); render(); announce('Location selected.');
+    state.location = { box, layer }; choosing = false; nextModel();
+    state.view = 'workflow'; persist(); render();
   });
   document.querySelector('#cancel-disposition').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => screen.querySelector('[data-action="missing"]')?.focus());
+  exitDialog.addEventListener('close', () => {
+    if (state.view === 'workflow') document.querySelector('#exit-scanning').focus();
+    schedule();
+  });
   document.querySelector('#disposition-form').addEventListener('submit', event => {
     event.preventDefault();
     const reason = document.querySelector('#disposition-reason').value.trim();
-    if (!reason || state.stage !== 'place' || active()) return;
+    if (!reason || state.stage !== 'place') return;
     state.outcomes[state.current] = { disposition: document.querySelector('#disposition-type').value, reason };
-    dialog.close(); nextModel(); persist(); render(); announce('Disposition recorded locally as not scanned. Next model selected.');
-  });
-  document.querySelector('#records-nav').addEventListener('click', exit);
-  document.querySelector('#advance-demo').addEventListener('click', advance);
-  document.querySelector('#fail-demo').addEventListener('click', () => { state.failNext = true; persist(); render(false); announce('Next simulated save will fail.'); });
-  document.querySelector('#reset-demo').addEventListener('click', () => {
-    if (!window.confirm('Reset all local mockup progress and dispositions? No archive data is affected.')) return;
-    stopTimer(); state = fresh(); connected = false; changeFrom = null; view = 'records'; persist(); render(); announce('Demo reset.');
+    dialog.close(); nextModel(); persist(); render(); announce('Problem recorded locally, not scanned.');
   });
   window.addEventListener('pagehide', stopTimer);
-  // Persist the selected workflow stage; a reload must never start another scan.
   persist(); render(false);
 })();
