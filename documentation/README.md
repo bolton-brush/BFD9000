@@ -15,13 +15,17 @@ Start with [Collection components and delivery milestones](architecture/README.m
   [automated, faster and less error-prone scanning](architecture/milestone-1.md), and
   phase 2, [facilitate data consumption](architecture/milestone-2.md).
 
-The component documents own ongoing behavior and design questions. The milestone
-documents describe what each phase delivers, not a step-by-step technical pipeline.
+The component documents cover their areas as a whole across milestones, including open
+questions. The milestone documents define the expected implementation for each delivery:
+M1 is mostly acquisition-oriented and M2 mostly consumption-oriented. They do not
+require everything described in their corresponding component documents.
 
 ## GUI mockups
 
 - [Dental study model scanning](mockups/dental-model-scanning/README.md): a clickable
-  static HTML design and Mermaid flow for the driver-backed 3D scanning loop.
+  static HTML example and Mermaid flow illustrating a possible driver-backed 3D scanning
+  loop. It is not an authoritative specification and may contain design issues,
+  including in its progress presentation.
 
 ## AutoSplit Logbook
 

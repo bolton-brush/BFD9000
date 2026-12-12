@@ -9,6 +9,11 @@ planned system, not a claim that the capabilities are already implemented.
 These are ongoing functional areas, not separate deployable services. They can evolve
 independently and contribute to more than one milestone.
 
+The component documents cover each area as a whole, across milestones: capabilities,
+constraints, possible approaches and unresolved questions. They are all-encompassing in
+scope, not a claim that every detail is settled or already implemented. Inclusion in a
+component document does not commit a feature to a particular delivery.
+
 | Component                               | Responsibility                                                                                                             |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | [Data import](data-import.md)           | Bring already acquired and digitized material into BFD9000: spreadsheet/database data, radiographs and STL/PLY models.     |
@@ -22,6 +27,10 @@ produce a consistent archive and how records are represented across the system.
 
 Milestones are delivery outcomes, not names for the components. Milestone 1 is also
 called **phase 1** and milestone 2 **phase 2**; the terms refer to the same deliveries.
+Their documents define which capabilities are expected to be implemented for that
+delivery. **M1 is mostly acquisition-oriented**, including the initial data import; **M2
+is mostly consumption-oriented**. These are delivery emphases, not exclusive ownership
+of the corresponding components or promises to implement their entire scope.
 
 1. **[Automated, faster and less error-prone scanning](milestone-1.md) (phase 1):**
    curators and scanning staff work in BFD9000 instead of Google Sheets and proprietary,

@@ -1,5 +1,14 @@
 # Data consumption: search, reports, exports and research
 
+## Scope and delivery
+
+This document covers data consumption as a whole, across milestones: search, reporting,
+exports, sharing, research and public discovery, including ideas and unresolved choices.
+It is all-encompassing in scope, not a finalized specification or a commitment to ship
+every idea together. [Milestone 2](milestone-2.md) defines the mostly
+consumption-oriented implementation scope expected for that delivery; its concrete
+acceptance cases still need definition. The component is not bounded by M2.
+
 ## Responsibility and known constraints
 
 Make collection data usable for reporting, exports for the

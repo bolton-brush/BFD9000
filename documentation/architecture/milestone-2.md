@@ -6,6 +6,13 @@
 This milestone concerns [data consumption](data-consumption.md): search, reports,
 exports for the AAOF Legacy Collection, sharing and clinical research.
 
+M2 defines the implementation expected for this delivery and is **mostly
+consumption-oriented**. The component document covers consumption across all milestones,
+including ideas beyond this delivery; it is not itself the M2 checklist. The outcomes
+below identify this milestone's expected scope, while the concrete workflows and
+acceptance cases remain to be selected. M2 does not require every consumption idea to be
+implemented or prevent work in other components when needed to support those outcomes.
+
 ## Intended usable state
 
 - Users can search for the subjects, visits and records relevant to their task and

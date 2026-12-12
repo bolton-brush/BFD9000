@@ -10,6 +10,12 @@ This milestone serves producers of data: curators and scanning staff. Its scope 
 [data import](data-import.md) and [data acquisition](data-acquisition.md), using the
 [shared record and storage rules](record-storage.md).
 
+M1 defines the implementation expected for this delivery and is **mostly
+acquisition-oriented**, including the initial collection import. The component documents
+cover their areas across all milestones; this milestone does not require every
+acquisition capability or exploratory idea described there. The state below defines its
+delivery boundary.
+
 ## Operator workflow goal
 
 For driver-backed 3D scanning, reduce the current tens-of-steps procedure to two
@@ -58,10 +64,12 @@ missing-record checks still need detailed design.
 ## Design deliverables
 
 The [dental-study-model scanning mockup](../mockups/dental-model-scanning/README.md) is
-a reviewable design for a possible BFD9010-driven 3D scanning loop. It covers Box/Layer
-selection, preparation, progress with upcoming models, completion, exceptions and
-resumption. It does not establish that the driver exists or make it an additional
-completion requirement.
+a non-authoritative example illustrating a possible BFD9010-driven 3D scanning loop. It
+covers Box/Layer selection, preparation, progress with upcoming models, completion,
+exceptions and resumption. It does not establish that the driver exists or make it an
+additional completion requirement. The mockup may contain issues: its progress
+presentation, timing and backend-status mapping, for example, are not a settled design.
+Implement the agreed workflow outcomes, not pixel-for-pixel conformity to the example.
 
 ## Acceptance still to define
 

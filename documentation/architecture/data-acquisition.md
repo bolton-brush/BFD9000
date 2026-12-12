@@ -1,5 +1,13 @@
 # Data acquisition: new digitization
 
+## Scope and delivery
+
+This document covers data acquisition as a whole, across milestones: workflows,
+constraints, possible improvements and open design questions. It is not limited to the
+first release, and not everything described here is a milestone-1 commitment.
+[Milestone 1](milestone-1.md) defines the acquisition-oriented implementation scope
+expected for that delivery. The component remains broader and can evolve afterward.
+
 ## Responsibility
 
 Digitize physical collection material and register the resulting data in BFD9000.
@@ -39,8 +47,11 @@ issue #13 concerns modular scanner support.
 The [dental-study-model scanning mockup](../mockups/dental-model-scanning/README.md)
 explores a driver-backed operator loop: choose a Box/Layer, prepare the prompted model,
 scan asynchronously, return the cast to storage, then continue or finish and resume
-later. It is a static design artifact, not a working driver integration. Manual Add
-Record uploads remain sufficient for the acquisition path.
+later. It is an illustrative example to communicate the idea, **not an authoritative UI
+specification or an implementation acceptance test**. Details may be incomplete, flawed
+or unsuitable for the final workflow; the progress display and its mapping to backend
+status, for example, may need revision. It is not a working driver integration. Manual
+Add Record uploads remain sufficient for milestone 1.
 
 ## Corrections and review
 

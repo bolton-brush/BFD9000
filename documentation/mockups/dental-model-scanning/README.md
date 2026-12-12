@@ -5,6 +5,13 @@ intended to be understandable without prior software training: one task at a tim
 instructions and one obvious main action. That is a design goal, **not a verified
 usability or safe-handling claim**.
 
+This mockup is an **illustrative example, not an authoritative specification**. It helps
+communicate and discuss the operator workflow; implementation need not copy it. It may
+contain design issues or omissions. In particular, the progress display, timing and
+relationship to backend status may not be ideal and still need evaluation. Use the
+agreed workflow goals and milestone scope to judge delivery, not exact visual or
+behavioral conformity to this example.
+
 Manual one-at-a-time STL/PLY uploads through Add Record remain sufficient for
 [Milestone 1](../../architecture/milestone-1.md). This prototype does not make a working
 driver an additional completion requirement. See
