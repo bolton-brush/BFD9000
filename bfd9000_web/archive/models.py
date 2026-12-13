@@ -659,6 +659,15 @@ class Encounter(TimestampedModel):
         related_name="encounters_procedure",
         help_text="Procedure coding describing the encounter type",
     )
+    identifiers = models.ManyToManyField[Identifier, Any](  # pyright: ignore[reportExplicitAny]
+        Identifier,
+        blank=True,
+        related_name="encounters",
+        help_text=(
+            "External identifiers for this encounter, such as the source spreadsheet"
+            " row that created it"
+        ),
+    )
 
     class Meta(TimestampedModel.Meta):
         """Model metadata."""
@@ -685,34 +694,6 @@ class Encounter(TimestampedModel):
             else "No date"
         )
         return f"Encounter for {self.subject} on {date_str}"
-
-
-@final
-class BoltonTimepointMapping(models.Model):
-    """Bind one logical source row to one encounter independently of its date."""
-
-    source_key = models.CharField[str, str](max_length=128)
-    collection_id = models.CharField[str, str](max_length=128)
-    subject_identifier = models.CharField[str, str](max_length=128)
-    timepoint_number = models.CharField[str, str](max_length=128)
-    encounter = models.OneToOneField[Encounter, Encounter](
-        Encounter, on_delete=models.CASCADE, related_name="bolton_timepoint_mapping"
-    )
-
-    class Meta:
-        """Enforce source-row uniqueness on SQLite and PostgreSQL."""
-
-        constraints: ClassVar[list[BaseConstraint]] = [
-            models.UniqueConstraint(
-                fields=[
-                    "source_key",
-                    "collection_id",
-                    "subject_identifier",
-                    "timepoint_number",
-                ],
-                name="unique_bolton_source_timepoint",
-            ),
-        ]
 
 
 @final

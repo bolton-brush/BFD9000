@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+- Re-importing the Bolton spreadsheets updates the encounters created the first time
+  instead of adding duplicates, also when a date was corrected. Encounters now have
+  identifiers, like subjects and records; each Bolton encounter records its TIMEPOINT
+  row as one. The new `link_bolton_timepoints` command links encounters imported earlier
+  to their rows (#121).
+- Box folder listings read every page instead of only the first 100 items.
+
 ## [0.3.0] - 2026-12-07
 
 - Make the subject's digital record API read-only (#29)

@@ -25,7 +25,6 @@ class _BoltonDict(TypedDict):
     include_names: bool
     timepoints_file: str | None
     no_timepoints: bool
-    source_key: str
     box_file: str | None
     box_timepoints_file: str | None
 
@@ -63,11 +62,6 @@ class Command(BaseCommand):
         subparsers = parser.add_subparsers(dest="source", required=True)
 
         bolton = subparsers.add_parser("bolton", help="Import Bolton subjects")
-        _ = bolton.add_argument(
-            "--source-key",
-            default="bolton",
-            help="Logical dataset namespace; reuse for repeat imports, never repurpose",
-        )
         subjects_source = bolton.add_mutually_exclusive_group()
         _ = subjects_source.add_argument(
             "--box-file", help="Workbook path relative to configured Box root"
@@ -219,7 +213,6 @@ class Command(BaseCommand):
             stderr=self.stderr,
             timepoints_file=options.get("timepoints_file"),
             skip_timepoints=options.get("no_timepoints", False),
-            source_key=options["source_key"],
         )
         importer.run(
             Path(options["file"] or "BoltonSubjects2.xlsx").expanduser().resolve()

@@ -16,6 +16,7 @@ from django.db import IntegrityError, transaction
 
 from archive.constants import (
     SYSTEM_IDENTIFIER_BOLTON_SUBJECT,
+    SYSTEM_IDENTIFIER_BOLTON_TIMEPOINT,
     SYSTEM_IDENTIFIER_BRUSH,
 )
 from archive.management.importers.base import (
@@ -24,10 +25,11 @@ from archive.management.importers.base import (
     Stringable,
     Writeable,
 )
-from archive.models import BoltonTimepointMapping, Coding, Encounter, Subject
+from archive.models import Coding, Encounter, Identifier, Subject
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from datetime import date
 
 _KEY_MAX_LENGTH = 128
 
@@ -54,7 +56,6 @@ class BoltonImporter(BaseImporter):
         stderr: Writeable,
         timepoints_file: str | None = None,
         skip_timepoints: bool = False,
-        source_key: str = "bolton",
     ) -> None:
         """Initializes the Bolton Data Importer"""
         super().__init__(
@@ -62,7 +63,6 @@ class BoltonImporter(BaseImporter):
         )
         self.timepoints_file: str | None = timepoints_file
         self.skip_timepoints = skip_timepoints
-        self.source_key = source_key
 
     def run(self, file_path: Path) -> None:
         """Execute the Bolton import from the provided workbook path.
@@ -71,7 +71,6 @@ class BoltonImporter(BaseImporter):
             CommandError: If reading the excel file has any issues
 
         """
-        self._validate_namespace()
         if not file_path.exists():
             raise CommandError(f"File not found: {file_path}")
 
@@ -132,12 +131,6 @@ class BoltonImporter(BaseImporter):
             / "collections_data"
             / "BoltonTimepoints2.csv"
         )
-
-    def _validate_namespace(self) -> None:
-        if not self.source_key.strip() or len(self.source_key) > _KEY_MAX_LENGTH:
-            raise CommandError(
-                "source-key must be nonblank and at most 128 characters."
-            )
 
     @staticmethod
     def _build_header_index(header: tuple[object, ...]) -> dict[str, int]:
@@ -384,42 +377,99 @@ class BoltonImporter(BaseImporter):
         if None in row or any(value is None for value in row.values()):
             raise CommandError("Malformed Bolton timepoints CSV row.")
 
+    @classmethod
+    def parse_timepoint_row(
+        cls, collection: str, subject: str, number: str, when: str
+    ) -> tuple[tuple[str, str, str], date]:
+        """Validate one TIMEPOINT row's key and date as the importer does.
+
+        Returns:
+            The stripped (collection, subject, timepoint number) key and the date.
+
+        Raises:
+            CommandError: if a key part is missing, too long or contains '|', or the
+                date is not a complete ISO date.
+
+        """
+        key = (cls._cell_str(collection), cls._cell_str(subject), cls._cell_str(number))
+        if not all(key):
+            raise CommandError("Missing timepoint key.")
+        cls._validate_key_length(key)
+        try:
+            return key, cls._normalize_date(when)
+        except CommandError as exc:
+            raise CommandError("Invalid timepoint date.") from exc
+
     @staticmethod
-    def _validate_key_length(key: tuple[str, ...]) -> None:
-        if any(len(component) > _KEY_MAX_LENGTH for component in key):
+    def timepoint_identifier_value(key: tuple[str, ...]) -> str:
+        """Identifier value for a TIMEPOINT row: collection, subject and timepoint number.
+
+        Returns:
+            The value stored under SYSTEM_IDENTIFIER_BOLTON_TIMEPOINT.
+
+        """
+        return "|".join(key)
+
+    @classmethod
+    def _validate_key_length(cls, key: tuple[str, ...]) -> None:
+        if any("|" in component for component in key):
+            raise CommandError("Timepoint key contains '|'; import rolled back.")
+        if len(cls.timepoint_identifier_value(key)) > _KEY_MAX_LENGTH:
             raise CommandError("Timepoint key exceeds 128 characters.")
+
+    @staticmethod
+    def timepoint_encounters(value: str) -> list[Encounter]:
+        """Encounters that carry a TIMEPOINT identifier value (normally zero or one).
+
+        Returns:
+            Up to two encounters, enough to detect a value attached twice.
+
+        """
+        return list(
+            Encounter.objects.filter(
+                identifiers__system=SYSTEM_IDENTIFIER_BOLTON_TIMEPOINT,
+                identifiers__value=value,
+            ).distinct()[:2]
+        )
+
+    @staticmethod
+    def attach_timepoint_identifier(encounter: Encounter, value: str) -> None:
+        """Record which TIMEPOINT row an encounter belongs to."""
+        identifier, _ = Identifier.objects.get_or_create(
+            system=SYSTEM_IDENTIFIER_BOLTON_TIMEPOINT,
+            value=value,
+            defaults={"use": "secondary"},
+        )
+        encounter.identifiers.add(identifier)
 
     def _resolve_timepoint(
         self, key: tuple[str, ...], subject: Subject, procedure_code: Coding
     ) -> tuple[Encounter, bool]:
-        identity = {
-            "source_key": self.source_key,
-            "collection_id": key[0],
-            "subject_identifier": key[1],
-            "timepoint_number": key[2],
-        }
+        value = self.timepoint_identifier_value(key)
+        # An identifier can be attached to several rows of a many-to-many field, so
+        # the "one row, one encounter" rule is checked here rather than by the
+        # database.
+        encounters = self.timepoint_encounters(value)
+        if len(encounters) > 1:
+            raise CommandError("Timepoint identifier reconciliation required.")
+        if encounters:
+            encounter = encounters[0]
+            if encounter.subject_id != subject.pk:
+                raise CommandError("Timepoint identifier reconciliation required.")
+            return encounter, False
         if (
-            BoltonTimepointMapping.objects.filter(
-                collection_id=key[0], subject_identifier=key[1], timepoint_number=key[2]
-            )
-            .exclude(source_key=self.source_key)
+            Encounter.objects.filter(subject=subject)
+            .exclude(identifiers__system=SYSTEM_IDENTIFIER_BOLTON_TIMEPOINT)
             .exists()
         ):
-            raise CommandError("Source namespace reconciliation required.")
-        mapping = BoltonTimepointMapping.objects.filter(**identity).first()
-        if mapping is not None:
-            encounter = mapping.encounter
-            if encounter.subject_id != subject.pk:
-                raise CommandError("Timepoint mapping reconciliation required.")
-            return encounter, False
-        if Encounter.objects.filter(
-            subject=subject, bolton_timepoint_mapping__isnull=True
-        ).exists():
-            raise CommandError("Legacy encounter reconciliation required.")
+            raise CommandError(
+                "Legacy encounter reconciliation required; run"
+                " link_bolton_timepoints first."
+            )
         encounter = Encounter.objects.create(
             subject=subject, procedure_code=procedure_code
         )
-        _ = BoltonTimepointMapping.objects.create(encounter=encounter, **identity)
+        self.attach_timepoint_identifier(encounter, value)
         return encounter, True
 
     def _resolve_race(

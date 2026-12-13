@@ -16,11 +16,12 @@ import openpyxl
 from django.apps import apps
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError
 from django.test import TestCase
 
 from archive.management.importers.bolton import BoltonImporter
-from archive.models import BoltonTimepointMapping, Encounter, Subject
+from archive.constants import SYSTEM_IDENTIFIER_BOLTON_TIMEPOINT
+from archive.models import Encounter, Identifier, Subject
 from archive.storage.box import BoxStorageBackend
 from archive.storage.django import DjangoStorageAdapter
 from archive.storage.urihandler import URIStorageBackend
@@ -54,6 +55,15 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
         workbook.save(self.workbook)
         workbook.close()
         self.write_timepoints([("SYNTHETIC", "TEST001", "1", "1940-01-01")])
+
+    @staticmethod
+    def timepoint_links() -> dict[str, int]:
+        """TIMEPOINT identifier value -> encounter primary key, for every link."""
+        return dict(
+            Encounter.objects.filter(
+                identifiers__system=SYSTEM_IDENTIFIER_BOLTON_TIMEPOINT
+            ).values_list("identifiers__value", "pk")
+        )
 
     def write_timepoints(self, rows: list[tuple[str, str, str, str]]) -> None:
         """Replace the synthetic CSV."""
@@ -180,20 +190,6 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
         self.run_import()
         self.assertEqual(Encounter.objects.count(), 1)
 
-    def test_namespace_whitespace_is_preserved(self) -> None:
-        """Namespace validation does not normalize the caller's identity."""
-        BoltonImporter(
-            dry_run=False,
-            include_names=False,
-            stdout=io.StringIO(),
-            stderr=io.StringIO(),
-            timepoints_file=str(self.timepoints),
-            source_key=" synthetic-v1 ",
-        ).run(self.workbook)
-        self.assertEqual(
-            BoltonTimepointMapping.objects.get().source_key, " synthetic-v1 "
-        )
-
     def test_missing_natural_key_rolls_back_whole_import(self) -> None:
         """Every component of the stable row identity is required."""
         for component in range(3):
@@ -209,7 +205,7 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
     def test_legacy_encounters_require_explicit_reconciliation(self) -> None:
         """An unmapped historical encounter is never adopted by its date."""
         self.run_import()
-        BoltonTimepointMapping.objects.all().delete()
+        Identifier.objects.filter(system=SYSTEM_IDENTIFIER_BOLTON_TIMEPOINT).delete()
         before = self.database_snapshot()
         with self.assertRaisesMessage(CommandError, "reconciliation required"):
             self.run_import()
@@ -245,8 +241,8 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
         )
         self.assertEqual(self.database_snapshot(), before)
 
-    def test_mapping_subject_mismatch_requires_reconciliation(self) -> None:
-        """A corrupted binding cannot update another subject's encounter."""
+    def test_identifier_subject_mismatch_requires_reconciliation(self) -> None:
+        """A row identifier on another subject's encounter is not followed."""
         self.run_import()
         original = Encounter.objects.get().subject
         other = Subject.objects.create(
@@ -260,8 +256,8 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
             self.run_import()
         self.assertEqual(self.database_snapshot(), before)
 
-    def test_logical_namespace_survives_local_path_change(self) -> None:
-        """Explicit namespaces retain identity when local files move."""
+    def test_identity_survives_local_path_change(self) -> None:
+        """Moving the CSV keeps the encounter: file paths are not identity."""
 
         def run() -> None:
             call_command(
@@ -271,8 +267,6 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
                 str(self.workbook),
                 "--timepoints-file",
                 str(self.timepoints),
-                "--source-key",
-                "synthetic-v1",
                 stdout=io.StringIO(),
                 stderr=io.StringIO(),
             )
@@ -284,9 +278,7 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
         self.timepoints = moved
         run()
         self.assertEqual(Encounter.objects.get().pk, original_pk)
-        self.assertEqual(
-            BoltonTimepointMapping.objects.get().source_key, "synthetic-v1"
-        )
+        self.assertEqual(self.timepoint_links(), {"SYNTHETIC|TEST001|1": original_pk})
 
     def test_box_read_materialization_is_read_only_and_cleaned(self) -> None:
         """Configured Box reads use temporary files removed after import."""
@@ -356,23 +348,12 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
         rows = [("SYNTHETIC", "TEST001", number, "1940-01-01") for number in ["1", "2"]]
         self.write_timepoints(rows)
         self.run_import()
-        identities = dict(
-            BoltonTimepointMapping.objects.values_list(
-                "timepoint_number", "encounter_id"
-            )
-        )
+        identities = self.timepoint_links()
         self.assertEqual(len(set(identities.values())), 2)
         self.run_import()
         self.write_timepoints(list(reversed(rows)))
         self.run_import()
-        self.assertEqual(
-            dict(
-                BoltonTimepointMapping.objects.values_list(
-                    "timepoint_number", "encounter_id"
-                )
-            ),
-            identities,
-        )
+        self.assertEqual(self.timepoint_links(), identities)
 
     def test_spreadsheet_overwrites_application_date(self) -> None:
         """Rerunning restores the authoritative source date and precision."""
@@ -415,7 +396,11 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
             stdout=io.StringIO(),
         )
         self.assertFalse(Encounter.objects.exists())
-        self.assertFalse(BoltonTimepointMapping.objects.exists())
+        self.assertFalse(
+            Identifier.objects.filter(
+                system=SYSTEM_IDENTIFIER_BOLTON_TIMEPOINT
+            ).exists()
+        )
 
     def test_box_requires_explicit_timepoint_choice(self) -> None:
         """Remote selection must not silently import the bundled CSV."""
@@ -476,39 +461,8 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
             self.run_import()
         self.assertEqual(self.database_snapshot(), before)
 
-    def test_changed_namespace_requires_reconciliation(self) -> None:
-        """A different namespace cannot duplicate an already-bound natural row."""
-        self.run_import()
-        before = self.database_snapshot()
-        with self.assertRaisesMessage(CommandError, "reconciliation required"):
-            BoltonImporter(
-                dry_run=False,
-                include_names=False,
-                stdout=io.StringIO(),
-                stderr=io.StringIO(),
-                timepoints_file=str(self.timepoints),
-                source_key="other",
-            ).run(self.workbook)
-        self.assertEqual(self.database_snapshot(), before)
-
-    def test_invalid_namespace_is_command_error(self) -> None:
-        """Blank and overlong namespaces fail before any setup writes."""
-        for namespace in ["", " ", "x" * 129]:
-            with self.subTest(length=len(namespace)):
-                before = self.database_snapshot()
-                with self.assertRaisesMessage(CommandError, "source-key"):
-                    BoltonImporter(
-                        dry_run=False,
-                        include_names=False,
-                        stdout=io.StringIO(),
-                        stderr=io.StringIO(),
-                        timepoints_file=str(self.timepoints),
-                        source_key=namespace,
-                    ).run(self.workbook)
-                self.assertEqual(self.database_snapshot(), before)
-
     def test_overlong_natural_key_fails_before_reconciliation(self) -> None:
-        """All natural-key components have the same portable length limit."""
+        """The whole row identifier, parts joined by '|', must fit in 128 characters."""
         for component in range(3):
             with self.subTest(component=component):
                 row = ["SYNTHETIC", "TEST001", "1", "1940-01-01"]
@@ -587,7 +541,7 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
         before = self.database_snapshot()
         with (
             patch.object(
-                BoltonTimepointMapping.objects,
+                Encounter.objects,
                 "create",
                 side_effect=IntegrityError("private-source-marker"),
             ),
@@ -597,49 +551,6 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
         ):
             self.run_import()
         self.assertNotIn("private-source-marker", str(error.exception))
-        self.assertEqual(self.database_snapshot(), before)
-
-    def test_database_rejects_duplicate_mapping_identities(self) -> None:
-        """Database constraints reject duplicate keys and encounter bindings."""
-        self.run_import()
-        mapping = BoltonTimepointMapping.objects.get()
-        for duplicate_key in [True, False]:
-            with self.subTest(duplicate_key=duplicate_key):
-                before = self.database_snapshot()
-                with self.assertRaises(IntegrityError), transaction.atomic():
-                    encounter = Encounter.objects.create(
-                        subject=mapping.encounter.subject,
-                        procedure_code=mapping.encounter.procedure_code,
-                    )
-                    _ = BoltonTimepointMapping.objects.create(
-                        source_key=mapping.source_key,
-                        collection_id=mapping.collection_id,
-                        subject_identifier=mapping.subject_identifier,
-                        timepoint_number=mapping.timepoint_number
-                        if duplicate_key
-                        else "other",
-                        encounter=encounter if duplicate_key else mapping.encounter,
-                    )
-                self.assertEqual(self.database_snapshot(), before)
-
-    def test_multiple_namespace_bindings_require_reconciliation(self) -> None:
-        """Conflicting durable bindings cannot silently select an encounter."""
-        self.run_import()
-        mapping = BoltonTimepointMapping.objects.get()
-        other = Encounter.objects.create(
-            subject=mapping.encounter.subject,
-            procedure_code=mapping.encounter.procedure_code,
-        )
-        _ = BoltonTimepointMapping.objects.create(
-            source_key="other",
-            collection_id=mapping.collection_id,
-            subject_identifier=mapping.subject_identifier,
-            timepoint_number=mapping.timepoint_number,
-            encounter=other,
-        )
-        before = self.database_snapshot()
-        with self.assertRaisesMessage(CommandError, "reconciliation required"):
-            self.run_import()
         self.assertEqual(self.database_snapshot(), before)
 
     def test_mixed_local_box_inputs_fail_before_read(self) -> None:
@@ -733,3 +644,34 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
                 with self.assertRaises(CommandError):
                     self.run_import()
                 self.assertEqual(self.database_snapshot(), before)
+
+    def test_identifier_on_two_encounters_requires_reconciliation(self) -> None:
+        """One row identifier attached to two encounters stops the import."""
+        self.run_import()
+        encounter = Encounter.objects.get()
+        other = Encounter.objects.create(
+            subject=encounter.subject, procedure_code=encounter.procedure_code
+        )
+        other.identifiers.set(encounter.identifiers.all())
+        before = self.database_snapshot()
+        with self.assertRaisesMessage(
+            CommandError, "Timepoint identifier reconciliation required."
+        ):
+            self.run_import()
+        self.assertEqual(self.database_snapshot(), before)
+
+    def test_timepoint_identifier_is_recorded_on_the_encounter(self) -> None:
+        """The created encounter carries the row identifier as a secondary id."""
+        self.run_import()
+        identifier = Encounter.objects.get().identifiers.get()
+        self.assertEqual(identifier.system, SYSTEM_IDENTIFIER_BOLTON_TIMEPOINT)
+        self.assertEqual(identifier.value, "SYNTHETIC|TEST001|1")
+        self.assertEqual(identifier.use, "secondary")
+
+    def test_separator_in_key_is_rejected(self) -> None:
+        """'|' separates the key parts, so it cannot appear inside one."""
+        self.write_timepoints([("SYNTHETIC", "TEST|001", "1", "1940-01-01")])
+        before = self.database_snapshot()
+        with self.assertRaisesMessage(CommandError, "contains '|'"):
+            self.run_import()
+        self.assertEqual(self.database_snapshot(), before)

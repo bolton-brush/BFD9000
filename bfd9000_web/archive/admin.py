@@ -224,8 +224,13 @@ class EncounterAdmin(TimestampedAdmin):
         "created_at",
     )
     list_filter = ("actual_period_start", "actual_period_end")
-    search_fields = ("subject__humanname_family", "subject__humanname_given")
+    search_fields = (
+        "subject__humanname_family",
+        "subject__humanname_given",
+        "identifiers__value",
+    )
     autocomplete_fields = ("subject",)
+    filter_horizontal = ("identifiers",)
     fieldsets = (
         (None, {"fields": ("subject",)}),
         ("Timeframe", {"fields": ("actual_period_start", "actual_period_end")}),
@@ -239,6 +244,7 @@ class EncounterAdmin(TimestampedAdmin):
                 )
             },
         ),
+        ("Identifiers", {"fields": ("identifiers",)}),
     )
 
 
