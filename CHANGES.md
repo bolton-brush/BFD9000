@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Show the preview of an uncompressed grayscale TIFF on Create Record without uploading
+  it first. The browser decodes the TIFF, so the file is uploaded once, on submit;
+  previously it was uploaded twice, and the preview of a 14 MB scan took about 100
+  seconds over the VPN. Other TIFFs still use the server preview (#130).
 - Re-importing the Bolton spreadsheets updates the encounters created the first time
   instead of adding duplicates, also when a date was corrected. Encounters now have
   identifiers, like subjects and records; each Bolton encounter records its TIMEPOINT
