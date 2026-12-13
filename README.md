@@ -50,6 +50,14 @@ enhance the research community's access to consistent and standardized datasets.
 
 - `bfd9000_web/`: Django application for managing and viewing the BFD9000 data. To run
   the application, follow the instructions in `bfd9000_web/README.md`.
+- `documentation/`:
+  [component architecture and milestones](documentation/architecture/README.md),
+  [detailed specifications](documentation/specifications/README.md), development,
+  operations, history and illustrative mockups.
+
+Source/package cleanup is tracked separately in
+[issue #101](https://github.com/bolton-brush/BFD9000/issues/101); the current
+application paths remain valid until that work is implemented.
 
 ## Code Cleanliness
 
@@ -86,7 +94,8 @@ immediately fail the PR workflow as well.
 When you run the app with Docker you will need a one-time volume ownership fix so the
 app's non-root user can write media files.
 
-See `docker.md` for the exact commands and troubleshooting steps.
+See [container troubleshooting](documentation/operations/container-troubleshooting.md)
+for the exact commands and troubleshooting steps.
 
 ## Django Bootstrap
 

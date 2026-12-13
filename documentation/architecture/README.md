@@ -57,10 +57,13 @@ DICOM-only. A choice of delivery interface does not change that objective.
 
 ## Repository organization
 
-The [repository structure proposal](repository-structure-proposal.md) separates the
-maintained application, product specifications and historical research. It records the
-proposed ownership transfers to BFD9020 and RGWizard, the legacy-tool disposition and
-verification gates. It is not an implemented reorganization.
+Product specifications are organized under
+[documentation/specifications](../specifications/README.md); supporting development,
+operations and history notes have their own indexes. This is the documentation layout,
+not an application package rename.
+[Issue #101](https://github.com/bolton-brush/BFD9000/issues/101) owns the separate
+source/schema cleanup and research/artifact transfers. It excludes these documentation
+moves; no application restructuring is implemented here.
 
 ## Historical sketches
 

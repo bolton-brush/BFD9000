@@ -721,7 +721,7 @@ class ImagingStudy(TimestampedModel):
 
     One study is associated with a single clinical
     Encounter (OneToOne). Study groups multiple Series which in turn contain
-    Records. See docs/data_model.md for details.
+    Records. See documentation/specifications/data-model.md for details.
     """
 
     if TYPE_CHECKING:
@@ -792,7 +792,7 @@ class Series(TimestampedModel):
 
     They share the same modality and clinical record_type.
     Corresponds to the DICOM Series.
-    See docs/data_model.md for field ownership and semantics.
+    See documentation/specifications/data-model.md for field ownership and semantics.
     """
 
     if TYPE_CHECKING:
@@ -1085,7 +1085,7 @@ class PhysicalRecord(TimestampedModel):
     Could be an acetate film, plaster model, paper chart, etc.
 
     Lives directly under Encounter — no DICOM UIDs, no Series FK.
-    See docs/data_model.md for field ownership and semantics.
+    See documentation/specifications/data-model.md for field ownership and semantics.
     """
 
     if TYPE_CHECKING:
@@ -1241,7 +1241,8 @@ class DigitalRecord(TimestampedModel):
     born-digital acquisition with no physical counterpart.
     Corresponds to a DICOM SOP Instance.
 
-    See docs/data_model.md for field ownership, constraints, and semantics.
+    See documentation/specifications/data-model.md for field ownership,
+    constraints, and semantics.
     """
 
     if TYPE_CHECKING:

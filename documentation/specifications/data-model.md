@@ -21,7 +21,7 @@ This document defines the archive concepts and rationale used by the Django mode
   - [Codes, Valuesets, and Dropdowns](#codes-valuesets-and-dropdowns)
   - [Staging vs archival storage](#staging-vs-archival-storage)
   - [Thumbnail policy](#thumbnail-policy)
-  - [Record display identifier (`identifier_str`)](#record-display-identifier-identifier_str)
+  - [Record display identifier (`identifier_str`)](#record-display-identifier-identifier_str--bolton-record-id)
     - [Schema](#schema)
     - [Example](#example)
     - [Usage](#usage)
@@ -336,7 +336,7 @@ Before archival, `source_file` identifies the staging object managed by Django:
 
 Archival path hierarchy and provider-specific layout belong to the Storage Layer
 implementation (see issue #43), including local-storage hierarchy rules. See the
-[storage-layer deletion policy](storage_layer/storage_layer.md#deletion-policy) for the
+[storage-layer deletion policy](storage/storage-layer.md#deletion-policy) for the
 required authorization boundary and guardrails.
 
 ## Thumbnail policy

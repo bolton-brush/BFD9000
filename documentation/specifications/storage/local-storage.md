@@ -10,7 +10,7 @@ Archived files are organized hierarchically by collection, subject, and encounte
 structured, meaningful filenames. This ensures files from different collections remain
 separate and organized by their data provenance.
 
-See [api_requirements.md](./api_requirements.md) for the complete API specification.
+See [API requirements](../api/requirements.md) for the complete API specification.
 
 ## Directory Structure
 

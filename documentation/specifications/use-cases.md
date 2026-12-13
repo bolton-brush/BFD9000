@@ -1,5 +1,12 @@
 # Use Cases
 
+**Status:** detailed workflows retained from the existing specifications. UC01's final
+PACS/DICOM-node upload describes an earlier target, not a milestone-1 dependency. The
+[current archive contract](../architecture/record-storage.md) stores DICOM in Box; the
+operator-directed acquisition variants are described in
+[milestone 1](../architecture/milestone-1.md). Further use-case/API reconciliation is
+listed in the [specification index](README.md#reconciliation-status).
+
 See also: [Permissions Reference](permissions.md)
 
 The BFD9000 shall be able to accommodate the following use cases.

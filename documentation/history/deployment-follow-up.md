@@ -1,3 +1,8 @@
+# Historical deployment follow-up
+
+This checklist is preserved as an earlier planning record. Do not infer current
+unfinished work from its checkboxes; verify the owning issue and current build paths.
+
 # Deployment + PR 38 Follow-up Plan
 
 ## 1) Address PR 38 review comments
@@ -10,8 +15,8 @@
 
 ## 2) Mirror BFD9020 GHCR workflow (no registry push in local testing)
 
-- [x] Publish images from [Test and Publish](.github/workflows/test-publish.yml) on
-  pushes to `main`, `develop`, or a `v*` tag
+- [x] Publish images from [Test and Publish](../../.github/workflows/test-publish.yml)
+  on pushes to `main`, `develop`, or a `v*` tag
 - [ ] Add Docker build-only CI job (PR/push) with no registry push
 - [ ] Confirm build context set to `bfd9000_web/`
 - [ ] Ensure GHCR workflow mirrors BFD9020 metadata tags/labels
