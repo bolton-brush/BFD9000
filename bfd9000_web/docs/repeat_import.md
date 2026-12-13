@@ -21,12 +21,24 @@ identifier (see Encounter Identifiers in [the data model](data_model.md)):
 
 On the next import, the row finds its encounter through that identifier. Dates, file
 paths and row order are not part of it, so a corrected date or a reordered file still
-updates the same encounter. Two timepoints of one subject on the same day stay separate
-encounters, because their timepoint numbers differ.
+updates the same encounter.
 
 The value must fit in 128 characters and its parts can't contain `|`. One identifier
 belongs to one encounter; the importer checks this, because the database allows an
 identifier to be attached to several records.
+
+## Same-day timepoints
+
+When a subject has several timepoints on the same date, only the **lowest timepoint
+number** is imported. The others are skipped and listed in the import summary. In
+`BoltonTimepoints2.csv` that is 66 cases (133 rows): within each, every column is
+identical except the timepoint number, so they may be duplicates or real visits with a
+wrong date.
+
+They are reviewed in a list kept next to the spreadsheet, `BoltonTimepoints2.review.md`.
+Once a case is decided and the spreadsheet corrected, the next import picks it up: a
+timepoint that gets its own date becomes an encounter, and a removed duplicate is no
+longer mentioned.
 
 ## What an import changes
 
@@ -55,12 +67,11 @@ encounters with no TIMEPOINT identifier. `link_bolton_timepoints` attaches the
 identifiers where the match is certain:
 
 - a row is linked to an encounter of the same subject **on the same date**, if that is
-  the only encounter on that date and the subject has no other TIMEPOINT row on that
-  date;
+  the only encounter on that date. For same-day timepoints, only the lowest number is
+  linked, as in the import;
 - everything else is reported and left alone: rows without a matching subject or
-  encounter, several encounters on the date, several timepoints of the subject on the
-  date (133 of the 21,475 rows in `BoltonTimepoints2.csv`, in 66 subject–date pairs),
-  and encounters already linked to another row.
+  encounter, several encounters on the date, the skipped same-day timepoints, and
+  encounters already linked to another row.
 
 It writes nothing unless `--apply` is given. Running it again finds the existing links
 and changes nothing.

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, final
 
@@ -41,6 +41,7 @@ class BoltonStats(ImportStats):
     skeletal_missing: int = 0
     encounters_created: int = 0
     encounters_skipped: int = 0
+    same_day_skipped: list[str] = field(default_factory=list)
 
 
 @final
@@ -329,11 +330,16 @@ class BoltonImporter(BaseImporter):
             key_map = dict(zip(normalized_fieldnames, raw_fieldnames, strict=False))
 
             seen: set[tuple[str, str, str]] = set()
+            parsed: list[tuple[tuple[str, str, str], Subject, date, str]] = []
             for raw_row in reader:
                 self._validate_csv_row(raw_row)
                 # Normalize row keys to lowercase (#7)
                 row = {norm: raw_row[orig] for norm, orig in key_map.items()}
-                key = tuple(self._cell_str(row.get(field)) for field in required[:3])
+                key = (
+                    self._cell_str(row.get("collectionid")),
+                    self._cell_str(row.get("subjectid")),
+                    self._cell_str(row.get("timepointnum")),
+                )
                 if not all(key):
                     raise CommandError("Missing timepoint key; import rolled back.")
                 self._validate_key_length(key)
@@ -360,17 +366,56 @@ class BoltonImporter(BaseImporter):
                     raise CommandError(
                         "Invalid timepoint date; import rolled back."
                     ) from exc
+                parsed.append((key, subject, actual_date, self._cell_str(date_raw)))
 
-                encounter, created = self._resolve_timepoint(
-                    key, subject, procedure_code
-                )
-                encounter.actual_period_start = actual_date
-                encounter.actual_period_start_raw = self._cell_str(date_raw)
-                encounter.actual_period_start_precision = "day"
-                encounter.actual_period_start_uncertain = False
-                encounter.procedure_code = procedure_code
-                encounter.save()
-                stats.encounters_created += int(created)
+        imported = self.same_day_first([(key, when) for key, _, when, _ in parsed])
+        for key, subject, actual_date, date_raw in parsed:
+            if key not in imported:
+                stats.encounters_skipped += 1
+                stats.same_day_skipped.append(self.timepoint_identifier_value(key))
+                continue
+            encounter, created = self._resolve_timepoint(key, subject, procedure_code)
+            encounter.actual_period_start = actual_date
+            encounter.actual_period_start_raw = date_raw
+            encounter.actual_period_start_precision = "day"
+            encounter.actual_period_start_uncertain = False
+            encounter.procedure_code = procedure_code
+            encounter.save()
+            stats.encounters_created += int(created)
+
+    @staticmethod
+    def timepoint_order(number: str) -> tuple[int, int, str]:
+        """Sort key for timepoint numbers: numeric order, non-numeric values last.
+
+        Returns:
+            A key that orders "2" before "10".
+
+        """
+        return (0, int(number), "") if number.isdigit() else (1, 0, number)
+
+    @classmethod
+    def same_day_first(
+        cls, rows: list[tuple[tuple[str, str, str], date]]
+    ) -> set[tuple[str, str, str]]:
+        """Keys to import when a subject has several timepoints on one date.
+
+        All timepoints of such a subject and date are identical apart from the
+        timepoint number in the source data, so only the lowest number is imported;
+        the others are reported for review instead of becoming separate encounters.
+
+        Returns:
+            Every key except the higher-numbered timepoints of same-day groups.
+
+        """
+        lowest: dict[tuple[str, str, date], tuple[str, str, str]] = {}
+        for key, when in rows:
+            group = (key[0], key[1], when)
+            current = lowest.get(group)
+            if current is None or cls.timepoint_order(key[2]) < cls.timepoint_order(
+                current[2]
+            ):
+                lowest[group] = key
+        return set(lowest.values())
 
     @staticmethod
     def _validate_csv_row(row: dict[str | None, str | list[str] | None]) -> None:
@@ -493,6 +538,11 @@ class BoltonImporter(BaseImporter):
         self.stdout.write(f"Identifiers created: {stats.identifiers_created}")
         self.stdout.write(f"Identifiers attached: {stats.identifiers_attached}")
         self.stdout.write(f"Encounters created: {stats.encounters_created}")
-        self.stdout.write(f"Encounters skipped: {stats.encounters_skipped}")
+        self.stdout.write(
+            "Encounters skipped (same-day timepoints, see review list):"
+            f" {stats.encounters_skipped}"
+        )
+        for value in stats.same_day_skipped[:5]:
+            self.stdout.write(f"  e.g. {value}")
         self.stdout.write(f"Rows skipped: {stats.rows_skipped}")
         self.stdout.write(f"Skeletal patterns missing: {stats.skeletal_missing}")

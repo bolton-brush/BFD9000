@@ -128,20 +128,23 @@ class LinkBoltonTimepointsTests(TestCase):
         self.assertIn("Already linked: 1", out)
         self.assertEqual(self.links(), before)
 
-    def test_same_day_timepoints_are_not_guessed(self) -> None:
-        """Two timepoints of one subject on one day are reported, not linked."""
-        self.encounter(self.subject, date(1930, 2, 7))
-        self.encounter(self.subject, date(1930, 2, 7))
+    def test_same_day_timepoints_link_lowest_number(self) -> None:
+        """The merged legacy encounter is linked to the lowest same-day timepoint."""
+        merged = self.encounter(self.subject, date(1930, 2, 7))
         self.write(
             [
-                ("CASEBolton", "B0001", "1", "1930-02-07"),
                 ("CASEBolton", "B0001", "2", "1930-02-07"),
+                ("CASEBolton", "B0001", "1", "1930-02-07"),
             ]
         )
         out = self.link(apply=True)
-        self.assertIn("Several timepoints of the subject on that date: 2", out)
-        self.assertEqual(self.links(), {})
-        self.assertIn("still without a timepoint identifier: 2", out)
+        self.assertEqual(self.links(), {"CASEBolton|B0001|1": merged.pk})
+        self.assertIn(
+            "Skipped: same date as a lower timepoint (review list): 1"
+            "  e.g. CASEBolton|B0001|2",
+            out,
+        )
+        self.assertIn("still without a timepoint identifier: 0", out)
 
     def test_two_encounters_on_the_row_date_are_not_guessed(self) -> None:
         """One row but two encounters on its date is reported, not linked."""

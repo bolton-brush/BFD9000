@@ -9,7 +9,7 @@ unambiguous and reports everything else. It changes nothing unless ``--apply`` i
 from __future__ import annotations
 
 import csv
-from collections import Counter, defaultdict
+from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, override
@@ -128,7 +128,7 @@ class Command(BaseCommand):
     @staticmethod
     def _link(rows: list[tuple[tuple[str, str, str], date]]) -> LinkReport:
         report = LinkReport()
-        rows_per_day = Counter((key[1], when) for key, when in rows)
+        imported = BoltonImporter.same_day_first(rows)
         claimed: set[int] = set()
         subjects: dict[str, Subject | None] = {}
         for key, when in rows:
@@ -148,9 +148,9 @@ class Command(BaseCommand):
             if subject is None:
                 report.note("no_subject", key)
                 continue
-            if rows_per_day[key[1], when] > 1:
-                # Two timepoints of one subject on the same day: the date can't tell
-                # which encounter is which.
+            if key not in imported:
+                # A higher-numbered timepoint sharing its date with another one of
+                # the same subject: the importer skips it too, pending review.
                 report.note("several_rows_on_date", key)
                 continue
             candidates = list(
@@ -191,7 +191,7 @@ class Command(BaseCommand):
             "no_subject": "No unique Bolton subject",
             "no_encounter_on_date": "No encounter on that date",
             "several_encounters_on_date": "Several encounters on that date",
-            "several_rows_on_date": "Several timepoints of the subject on that date",
+            "several_rows_on_date": "Skipped: same date as a lower timepoint (review list)",
             "encounter_linked_elsewhere": "Encounter already linked to another row",
         }
         for name, label in labels.items():

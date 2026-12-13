@@ -74,12 +74,14 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
             )
             writer.writerows(rows)
 
-    def run_import(self, *, dry_run: bool = False) -> None:
+    def run_import(
+        self, *, dry_run: bool = False, stdout: io.StringIO | None = None
+    ) -> None:
         """Import the paired synthetic sources."""
         BoltonImporter(
             dry_run=dry_run,
             include_names=False,
-            stdout=io.StringIO(),
+            stdout=stdout or io.StringIO(),
             stderr=io.StringIO(),
             timepoints_file=str(self.timepoints),
         ).run(self.workbook)
@@ -343,17 +345,51 @@ class BoltonRepeatImportTests(TestCase):  # noqa: PLR0904
             exists.assert_not_called()
             mkdir.assert_not_called()
 
-    def test_unchanged_reordered_same_date_rows_keep_ids(self) -> None:
-        """Timepoint numbers distinguish identical dates, regardless of row order."""
-        rows = [("SYNTHETIC", "TEST001", number, "1940-01-01") for number in ["1", "2"]]
+    def test_same_day_timepoints_import_lowest_number_only(self) -> None:
+        """Same-day timepoints of one subject: the lowest number is imported once.
+
+        The others are skipped and reported, whatever the row order, until they are
+        reviewed; numbers compare numerically, so 9 comes before 10.
+        """
+        rows = [
+            ("SYNTHETIC", "TEST001", number, "1940-01-01") for number in ["10", "9"]
+        ] + [("SYNTHETIC", "TEST001", "11", "1941-01-01")]
         self.write_timepoints(rows)
-        self.run_import()
+        out = io.StringIO()
+        self.run_import(stdout=out)
         identities = self.timepoint_links()
-        self.assertEqual(len(set(identities.values())), 2)
-        self.run_import()
+        self.assertEqual(
+            sorted(identities), ["SYNTHETIC|TEST001|11", "SYNTHETIC|TEST001|9"]
+        )
+        self.assertIn("same-day timepoints, see review list): 1", out.getvalue())
+        self.assertIn("e.g. SYNTHETIC|TEST001|10", out.getvalue())
         self.write_timepoints(list(reversed(rows)))
         self.run_import()
         self.assertEqual(self.timepoint_links(), identities)
+
+    def test_corrected_same_day_date_imports_the_skipped_timepoint(self) -> None:
+        """Once a skipped timepoint gets its own date, it becomes an encounter."""
+        self.write_timepoints(
+            [
+                ("SYNTHETIC", "TEST001", "1", "1940-01-01"),
+                ("SYNTHETIC", "TEST001", "2", "1940-01-01"),
+            ]
+        )
+        self.run_import()
+        first = self.timepoint_links()["SYNTHETIC|TEST001|1"]
+        self.write_timepoints(
+            [
+                ("SYNTHETIC", "TEST001", "1", "1940-01-01"),
+                ("SYNTHETIC", "TEST001", "2", "1940-07-01"),
+            ]
+        )
+        self.run_import()
+        links = self.timepoint_links()
+        self.assertEqual(links["SYNTHETIC|TEST001|1"], first)
+        self.assertEqual(
+            Encounter.objects.get(pk=links["SYNTHETIC|TEST001|2"]).actual_period_start,
+            date(1940, 7, 1),
+        )
 
     def test_spreadsheet_overwrites_application_date(self) -> None:
         """Rerunning restores the authoritative source date and precision."""
