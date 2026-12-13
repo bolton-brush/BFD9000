@@ -7,8 +7,8 @@
  * other bit depths) throws UnsupportedTiffError; the caller then falls back to the
  * server preview (/api/scan/tiff-preview/).
  *
- * Brightness matches the server preview as displayed by browsers: 16-bit samples are
- * mapped linearly from 0..65535 to 0..255, 8-bit samples are used as they are. The
+ * Brightness uses the film area's 1st/99th percentiles on full-depth samples, matching
+ * archive/preview_window.py. The returned PNG File retains displayWindow for Submit. The
  * Orientation tag (274) is applied the same way Pillow applies it when the server opens
  * the file, so the preview, the AI input and the stored image_transform_ops refer to the
  * same image as before.
@@ -25,6 +25,85 @@
     }
 })(typeof self !== 'undefined' ? self : this, function () {
     'use strict';
+
+    /** Compute a display window from unsigned grayscale samples, independently of format. */
+    function computeWindow(samples, width, height) {
+        let minimum = 65535;
+        let maximum = 0;
+        const histogram = new Uint32Array(65536);
+        for (const value of samples) {
+            histogram[value] += 1;
+            minimum = Math.min(minimum, value);
+            maximum = Math.max(maximum, value);
+        }
+        if (minimum === maximum) return { low: 0, high: Math.max(1, maximum) };
+        let total = 0;
+        for (let i = minimum; i <= maximum; i += 1) total += i * histogram[i];
+        let count = 0;
+        let sum = 0;
+        let best = -1;
+        let threshold = minimum;
+        for (let i = minimum; i < maximum; i += 1) {
+            count += histogram[i];
+            sum += i * histogram[i];
+            if (!count || count === samples.length) continue;
+            const difference = sum / count - (total - sum) / (samples.length - count);
+            const score = count * (samples.length - count) * difference * difference;
+            if (score > best) { best = score; threshold = i; }
+        }
+        const dark = Math.min(threshold + 0.5, minimum + (maximum - minimum) * 0.1);
+        const bright = Math.max(threshold + 0.5, maximum - (maximum - minimum) * 0.1);
+        let borderSum = 0;
+        let borderCount = 0;
+        for (let i = 0; i < samples.length; i += 1) {
+            if (i < width || i >= samples.length - width || i % width === 0 || i % width === width - 1) {
+                borderSum += samples[i];
+                borderCount += 1;
+            }
+        }
+        const brightSurround = borderSum / borderCount > (minimum + maximum) / 2;
+        const excluded = new Uint8Array(samples.length);
+        const queue = new Uint32Array(samples.length);
+        let end = 0;
+        function visit(i) {
+            if (!excluded[i] && (brightSurround ? samples[i] > bright : samples[i] < dark)) {
+                excluded[i] = 1;
+                queue[end++] = i;
+            }
+        }
+        for (let x = 0; x < width; x += 1) { visit(x); visit((height - 1) * width + x); }
+        for (let y = 0; y < height; y += 1) { visit(y * width); visit(y * width + width - 1); }
+        for (let at = 0; at < end; at += 1) {
+            const i = queue[at];
+            if (i % width) visit(i - 1);
+            if (i % width !== width - 1) visit(i + 1);
+            if (i >= width) visit(i - width);
+            if (i + width < samples.length) visit(i + width);
+        }
+        const film = new Uint32Array(65536);
+        let size = 0;
+        for (let i = 0; i < samples.length; i += 1) {
+            if (!excluded[i]) { film[samples[i]] += 1; size += 1; }
+        }
+        const useFilm = size > 1 && width > 2 && height > 2;
+        const counts = useFilm ? film : histogram;
+        size = useFilm ? size : samples.length;
+        function percentile(p) {
+            const rank = (size - 1) * p;
+            const lower = Math.floor(rank);
+            const upper = Math.ceil(rank);
+            let cumulative = 0;
+            let a;
+            for (let value = minimum; value <= maximum; value += 1) {
+                cumulative += counts[value];
+                if (a === undefined && cumulative > lower) a = value;
+                if (cumulative > upper) return a + (value - a) * (rank - lower);
+            }
+        }
+        const low = percentile(0.01);
+        const high = percentile(0.99);
+        return high > low ? { low, high } : { low: minimum, high: maximum };
+    }
 
     const TAG = {
         IMAGE_WIDTH: 256,
@@ -120,7 +199,7 @@
 
         const bytesPerSample = bits / 8;
         const rowBytes = width * bytesPerSample;
-        const gray = new Uint8ClampedArray(width * height);
+        const samplesFull = new Uint16Array(width * height);
         const invert = photometric === 0;
         let row = 0;
         for (let s = 0; s < offsets.length && row < height; s += 1) {
@@ -134,20 +213,23 @@
             if (bits === 8) {
                 const src = new Uint8Array(buffer, offsets[s], need);
                 for (let i = 0; i < src.length; i += 1) {
-                    gray[base + i] = invert ? 255 - src[i] : src[i];
+                    samplesFull[base + i] = src[i];
                 }
             } else {
                 for (let i = 0, at = offsets[s]; i < rows * width; i += 1, at += 2) {
                     const v = view.getUint16(at, little);
-                    // Same as a browser showing a 16-bit PNG: linear 0..65535 -> 0..255.
-                    const g = Math.round(v / 257);
-                    gray[base + i] = invert ? 255 - g : g;
+                    samplesFull[base + i] = v;
                 }
             }
             row += rows;
         }
         if (row < height) throw new UnsupportedTiffError('strips cover fewer rows than the image');
-        return orient({ width, height, gray }, first(tags, TAG.ORIENTATION, 1));
+        const window = computeWindow(samplesFull, width, height);
+        const gray = Uint8ClampedArray.from(samplesFull, (value) => {
+            const mapped = Math.round(Math.max(0, Math.min(255, (value - window.low) * 255 / (window.high - window.low))));
+            return invert ? 255 - mapped : mapped;
+        });
+        return { ...orient({ width, height, gray }, first(tags, TAG.ORIENTATION, 1)), window };
     }
 
     /**
@@ -215,7 +297,8 @@
      * @param {ArrayBuffer} buffer
      */
     function decodePreview(buffer, maxWidth = 800, maxHeight = 600) {
-        return downsize(decodeGray8(buffer), maxWidth, maxHeight);
+        const image = decodeGray8(buffer);
+        return { ...downsize(image, maxWidth, maxHeight), window: image.window };
     }
 
     /**
@@ -241,8 +324,10 @@
         const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
         if (!blob) throw new Error('could not encode the preview as PNG');
         const baseName = file.name.replace(/\.(tif|tiff)$/i, '');
-        return new File([blob], `${baseName}.png`, { type: 'image/png' });
+        const result = new File([blob], `${baseName}.png`, { type: 'image/png' });
+        result.displayWindow = preview.window;
+        return result;
     }
 
-    return { UnsupportedTiffError, decodeGray8, decodePreview, downsize, orient, tiffFileToPreviewPng };
+    return { UnsupportedTiffError, computeWindow, decodeGray8, decodePreview, downsize, orient, tiffFileToPreviewPng };
 });

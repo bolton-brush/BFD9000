@@ -45,7 +45,7 @@ from .constants import (
     SYSTEM_IDENTIFIER_LANCASTER_SUBJECT,
 )
 from .filters import DigitalRecordFilter
-from .media_utils import convert_tiff_to_png_bytes
+from .media_utils import convert_tiff_preview
 from .models import (
     Address,
     ArchiveLocation,
@@ -766,7 +766,11 @@ def scan_tiff_preview(request: HttpRequest) -> HttpResponse:
         return JsonResponse({"error": "Only TIFF files are supported"}, status=400)
 
     try:
-        png_bytes = convert_tiff_to_png_bytes(upload)
-        return HttpResponse(png_bytes, content_type="image/png")
+        png_bytes, window = convert_tiff_preview(upload)
+        response = HttpResponse(png_bytes, content_type="image/png")
+        if window is not None:
+            response["X-Window-Low"] = str(window[0])
+            response["X-Window-High"] = str(window[1])
+        return response
     except Exception as exc:  # pylint: disable=broad-exception-caught
         return JsonResponse({"error": f"Failed to convert TIFF: {exc}"}, status=400)

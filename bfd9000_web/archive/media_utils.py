@@ -7,7 +7,7 @@ import shutil
 import subprocess  # noqa: S404
 import uuid
 from io import BytesIO
-from typing import IO, TYPE_CHECKING, TypedDict
+from typing import IO, TYPE_CHECKING, TypedDict, cast
 
 import magic
 from BFD9000.conf import settings
@@ -18,6 +18,7 @@ from pydicom.uid import (
 )
 
 from archive.constants import RASTER_MIMES
+from archive.preview_window import compute_window
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -128,38 +129,49 @@ def apply_transform_ops(img: Image.Image, ops: Iterable[TransformOp]) -> Image.I
 
 
 def convert_tiff_to_png_bytes(upload: ByteFile | IO[bytes]) -> bytes:
-    """Convert TIFF to PNG, preserving 16-bit grayscale if needed.
-
-    Args:
-        upload: The uploaded file to process
+    """Convert TIFF for display without changing the source.
 
     Returns:
-        PNG bytes for the image
+        A windowed 8-bit PNG preview.
+
+    """
+    return convert_tiff_preview(upload)[0]
+
+
+def convert_tiff_preview(
+    upload: ByteFile | IO[bytes],
+) -> tuple[bytes, tuple[float, float] | None]:
+    """Convert TIFF for display and retain its window parameters.
+
+    Returns:
+        PNG bytes and the grayscale window, or None for color images.
 
     """
     with Image.open(upload) as img:
-        bits_per_sample = get_bits_per_sample(img)
-        high_bit_gray = bits_per_sample in {12, 16} or img.mode in {
-            "I;16",
-            "I;16L",
-            "I;16B",
-        }
-        if high_bit_gray:
-            gray = img
-            if (
-                gray.mode == "I;16B"
-                or gray.mode not in {"I;16", "I;16L", "I"}
-                # TODO: update why this is specifically 12, maybe make a const
-                or (bits_per_sample == 12 and gray.mode != "I")  # noqa: PLR2004
-            ):
-                gray = gray.convert("I")
-            png_image = gray.convert("I;16")
-            png_image = resize_image_for_preview(png_image)
+        _ = img.load()  # pyright: ignore[reportUnknownVariableType]
+        window: tuple[float, float] | None = None
+        if img.mode in {"1", "L", "I", "I;16", "I;16L", "I;16B"}:
+            gray: Image.Image = img.convert("I")
+            samples: list[int] = list(cast("Iterable[int]", gray.getdata()))
+            invert: bool = cast("int", img.getexif().get(262, 1)) == 0
+            # Pillow inverts 8-bit WhiteIsZero on load, but not 16-bit samples.
+            if invert and img.mode in {"1", "L"}:
+                samples = [255 - value for value in samples]
+            low, high = compute_window(samples, img.width, img.height)
+            window = low, high
+            pixels: bytes = bytes(
+                (255 if invert else 0)
+                + (-1 if invert else 1)
+                * max(0, min(255, int((value - low) * 255 / (high - low) + 0.5)))
+                for value in samples
+            )
+            png_image = Image.frombytes("L", img.size, pixels)
         else:
-            png_image = resize_image_for_preview(img.convert("RGB"))
+            png_image = img.convert("RGB")
+        png_image = resize_image_for_preview(png_image)
         buf = BytesIO()
         png_image.save(buf, format="PNG", optimize=True)
-        return buf.getvalue()
+        return buf.getvalue(), window
 
 
 def generate_stl_thumbnail(

@@ -77,9 +77,9 @@ function makeTiff(o) {
     return buf;
 }
 
-test('16-bit little-endian maps 0..65535 linearly to 0..255', () => {
+test('16-bit little-endian stretches between percentiles', () => {
     const img = tiff.decodeGray8(makeTiff({ width: 4, height: 1, samples: [0, 257, 32896, 65535] }));
-    assert.deepEqual(Array.from(img.gray), [0, 1, 128, 255]);
+    assert.deepEqual(Array.from(img.gray), [0, 1, 130, 255]);
 });
 
 test('16-bit big-endian', () => {
@@ -87,18 +87,25 @@ test('16-bit big-endian', () => {
     assert.deepEqual(Array.from(img.gray), [0, 255]);
 });
 
-test('12-bit values stored in 16-bit samples keep the linear mapping of the server preview', () => {
-    const img = tiff.decodeGray8(makeTiff({ width: 2, height: 1, samples: [0, 4095] }));
-    assert.deepEqual(Array.from(img.gray), [0, 16]);
+test('12-bit values stored in 16-bit samples use their full display range', () => {
+    const img = tiff.decodeGray8(makeTiff({ width: 2, height: 1, samples: [1000, 3000] }));
+    assert.deepEqual(Array.from(img.gray), [0, 255]);
+    assert.deepEqual(img.window, { low: 1020, high: 2980 });
 });
 
-test('8-bit samples are used as they are', () => {
-    const img = tiff.decodeGray8(makeTiff({ width: 3, height: 1, bits: 8, samples: [0, 100, 255] }));
-    assert.deepEqual(Array.from(img.gray), [0, 100, 255]);
+test('8-bit samples use the computed display window', () => {
+    const img = tiff.decodeGray8(makeTiff({ width: 3, height: 1, bits: 8, samples: [50, 100, 150] }));
+    assert.deepEqual(Array.from(img.gray), [0, 128, 255]);
 });
 
 test('WhiteIsZero is inverted', () => {
     const img = tiff.decodeGray8(makeTiff({ width: 2, height: 1, bits: 8, photometric: 0, samples: [0, 255] }));
+    assert.deepEqual(Array.from(img.gray), [255, 0]);
+});
+
+test('WhiteIsZero retains original full-depth window limits', () => {
+    const img = tiff.decodeGray8(makeTiff({ width: 2, height: 1, photometric: 0, samples: [10000, 20000] }));
+    assert.deepEqual(img.window, { low: 10100, high: 19900 });
     assert.deepEqual(Array.from(img.gray), [255, 0]);
 });
 
@@ -127,9 +134,10 @@ test('Orientation tag 1-8 is applied exactly like Pillow (exif_transpose on load
             extraTags: [[274, 3, Number(orientation)]],
         });
         const img = tiff.decodeGray8(buf);
+        const base = tiff.decodeGray8(makeTiff({width: 3, height: 2, bits: 8, samples: [0,1,2,3,4,5]}));
         const got = [];
         for (let y = 0; y < img.height; y += 1) got.push(Array.from(img.gray.slice(y * img.width, (y + 1) * img.width)));
-        assert.deepEqual(got, rows, `orientation ${orientation}`);
+        assert.deepEqual(got, rows.map(row => row.map(value => base.gray[value])), `orientation ${orientation}`);
     }
 });
 

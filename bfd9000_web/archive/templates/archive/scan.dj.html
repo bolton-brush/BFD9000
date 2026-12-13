@@ -408,7 +408,11 @@
 
         const blob = await response.blob();
         const baseName = file.name.replace(/\.(tif|tiff)$/i, '');
-        return new File([blob], `${baseName}.png`, { type: 'image/png' });
+        const result = new File([blob], `${baseName}.png`, { type: 'image/png' });
+        if (response.headers.has('X-Window-Low')) {
+            result.displayWindow = { low: Number(response.headers.get('X-Window-Low')), high: Number(response.headers.get('X-Window-High')) };
+        }
+        return result;
     }
 
     // Make the preview of a TIFF (#130). Uncompressed grayscale TIFFs, which is what the
@@ -421,7 +425,10 @@
         } catch (error) {
             if (!(error instanceof window.BFDTiffPreview.UnsupportedTiffError)) throw error;
             console.info(`Browser TIFF decoder: ${error.message}; using the server preview.`);
-            return await resizeImage(await convertTiffToPng(file));
+            const converted = await convertTiffToPng(file);
+            const resized = await resizeImage(converted);
+            resized.displayWindow = converted.displayWindow;
+            return resized;
         }
     }
 
@@ -1472,6 +1479,10 @@
             formData.append('file', state.file);
             if (state.previewFile) {
                 formData.append('thumbnail_preview', state.previewFile, 'thumbnail_preview.png');
+                if (state.aiFile?.displayWindow) {
+                    formData.append('window_low', state.aiFile.displayWindow.low);
+                    formData.append('window_high', state.aiFile.displayWindow.high);
+                }
             }
 
             const recordType = document.getElementById('record-type').value;

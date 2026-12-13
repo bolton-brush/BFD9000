@@ -12,6 +12,7 @@ import contextlib
 import datetime
 import json
 import logging
+import math
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -41,7 +42,11 @@ from .constants import (
     SYSTEM_MODALITY,
     SYSTEM_RECORD_TYPE,
 )
-from .media_utils import TransformOp, generate_thumbnail_webp_bytes
+from .media_utils import (
+    TransformOp,
+    convert_tiff_preview,
+    generate_thumbnail_webp_bytes,
+)
 from .models import (
     Address,
     ArchiveLocation,
@@ -812,6 +817,8 @@ class DigitalRecordUploadValidatedDict(TypedDict):
 
     # Optional Fields (marked with required=False or allow_null=True)
     thumbnail_preview: NotRequired[ByteFile]
+    window_low: NotRequired[float]
+    window_high: NotRequired[float]
     modality: NotRequired[Coding | None]
     acquisition_date: NotRequired[datetime.date]
     patient_orientation: NotRequired[
@@ -835,6 +842,8 @@ class DigitalRecordUploadParsedData:
     rt_coding: Coding
     mod_coding: Coding
     thumbnail_preview: ByteFile | None
+    window_low: float | None
+    window_high: float | None
     acquisition_date: datetime.date | None
     patient_orientation: list[str] | None
     image_transform_ops: list[TransformOp]
@@ -904,6 +913,8 @@ class DigitalRecordUploadParsedData:
             rt_coding=rt_coding,
             mod_coding=mod_coding,
             thumbnail_preview=thumbnail_preview,
+            window_low=validated_data.pop("window_low", None),
+            window_high=validated_data.pop("window_high", None),
             acquisition_date=acquisition_date,
             patient_orientation=patient_orientation,
             image_transform_ops=image_transform_ops,
@@ -927,6 +938,8 @@ class DigitalRecordUploadSerializer(serializers.ModelSerializer[DigitalRecord]):
 
     file = serializers.FileField(write_only=True)
     thumbnail_preview = serializers.FileField(required=False, write_only=True)
+    window_low = serializers.FloatField(required=False, min_value=0, max_value=65535)
+    window_high = serializers.FloatField(required=False, min_value=0, max_value=65535)
 
     # Use SlugRelatedField for idiomatic lookup by 'code'
     record_type = serializers.SlugRelatedField(  # pyright: ignore[reportUnknownVariableType]
@@ -983,6 +996,8 @@ class DigitalRecordUploadSerializer(serializers.ModelSerializer[DigitalRecord]):
             "id",
             "file",
             "thumbnail_preview",
+            "window_low",
+            "window_high",
             "record_type",
             "modality",
             "acquisition_date",
@@ -994,6 +1009,29 @@ class DigitalRecordUploadSerializer(serializers.ModelSerializer[DigitalRecord]):
             "device_manufacturer",
             "device_model",
         )
+
+    @override
+    def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:  # pyright: ignore[reportExplicitAny]
+        """Require both window limits, ordered from black to white.
+
+        Returns:
+            Validated upload attributes.
+
+        Raises:
+            ValidationError: If limits are incomplete or not ordered.
+
+        """
+        low: float | None = attrs.get("window_low")
+        high: float | None = attrs.get("window_high")
+        if any(value is not None and not math.isfinite(value) for value in (low, high)):
+            raise serializers.ValidationError("Window limits must be finite numbers.")
+        if (low is None) != (high is None) or (
+            low is not None and high is not None and high <= low
+        ):
+            raise serializers.ValidationError(
+                "Provide window_low < window_high together."
+            )
+        return attrs
 
     def validate_patient_orientation(self, value: list[Stringable]) -> list[str]:  # noqa: PLR6301
         """Validates patient orientation given an unknown input
@@ -1227,6 +1265,40 @@ class DigitalRecordUploadSerializer(serializers.ModelSerializer[DigitalRecord]):
             )
         )
 
+    @staticmethod
+    def _thumbnail(input: DigitalRecordUploadParsedData, filename: str) -> bytes | None:
+        """Build a thumbnail and retain a computed TIFF window.
+
+        Returns:
+            Encoded WebP bytes when the image can be processed.
+
+        """
+        input.file.seek(0)  # pyright: ignore[reportAny]
+        signature: bytes = input.file.read(4)  # pyright: ignore[reportAny]
+        input.file.seek(0)  # pyright: ignore[reportAny]
+        is_tiff: bool = signature in {b"II*\x00", b"MM\x00*", b"II+\x00", b"MM\x00+"}
+        if input.thumbnail_preview is not None and (
+            input.window_low is not None or not is_tiff
+        ):
+            return generate_thumbnail_webp_bytes(
+                input.thumbnail_preview, input.thumbnail_preview.name or ""
+            )
+        if is_tiff:
+            png_bytes, window = convert_tiff_preview(input.file)
+            if window is not None:
+                input.window_low, input.window_high = window
+            if input.thumbnail_preview is not None:
+                return generate_thumbnail_webp_bytes(
+                    input.thumbnail_preview, input.thumbnail_preview.name or ""
+                )
+            preview = ContentFile(png_bytes, name="preview.png")
+            return generate_thumbnail_webp_bytes(
+                preview, "preview.png", transform_ops=input.image_transform_ops
+            )
+        return generate_thumbnail_webp_bytes(
+            input.file, filename, transform_ops=input.image_transform_ops
+        )
+
     @override
     def create(self, validated_data: DigitalRecordUploadValidatedDict) -> DigitalRecord:
         """Create a new DigitalRecord instance.
@@ -1259,19 +1331,7 @@ class DigitalRecordUploadSerializer(serializers.ModelSerializer[DigitalRecord]):
 
         thumb_bytes: bytes | None = None
         try:
-            if input.thumbnail_preview is not None:
-                thumb_bytes = generate_thumbnail_webp_bytes(
-                    input.thumbnail_preview,
-                    input.thumbnail_preview.name or "",
-                    transform_ops=None,
-                )
-            else:
-                input.file.seek(0)  # pyright: ignore[reportAny]
-                thumb_bytes = generate_thumbnail_webp_bytes(
-                    input.file,
-                    target_filename,
-                    transform_ops=input.image_transform_ops,
-                )
+            thumb_bytes = self._thumbnail(input, target_filename)
         except Exception:
             logger.warning(
                 "Thumbnail generation failed for %s", target_filename, exc_info=True
@@ -1332,6 +1392,8 @@ class DigitalRecordUploadSerializer(serializers.ModelSerializer[DigitalRecord]):
                     input.patient_orientation
                 ),
                 image_transform_ops=input.image_transform_ops,
+                window_low=input.window_low,
+                window_high=input.window_high,
                 device=device,
             )
             # Bind files natively using Django's clean backend stream handler

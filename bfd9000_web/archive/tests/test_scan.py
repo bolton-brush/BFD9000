@@ -35,7 +35,7 @@ class ScanTiffPreviewTests(TestCase):
     def _build_16bit_tiff(
         values: Sequence[float] | Sequence[Sequence[int]], size: tuple[int, int]
     ) -> bytes:
-        image = Image.new("I;16", size)
+        image = Image.new("I", size)
         image.putdata(values)
         buf = io.BytesIO()
         image.save(buf, format="TIFF")
@@ -53,15 +53,10 @@ class ScanTiffPreviewTests(TestCase):
         self.assertEqual(response["Content-Type"], "image/png")
 
         converted = Image.open(io.BytesIO(response.content))
-        self.assertEqual(converted.mode, "I;16")
+        self.assertEqual(converted.mode, "L")
 
-    def test_tiff_preview_handles_12bit_metadata_with_16bit_png_output(self) -> None:
-        """Simulate 12-bit TIFF metadata and verify 16-bit PNG output.
-
-        Pillow cannot reliably emit true 12-bit TIFF pixel data; it normalizes to 16-bit
-
-        This test patches bits-per-sample detection to exercise the 12-bit code path.
-        """
+    def test_tiff_preview_stretches_12bit_values_to_8bit_png(self) -> None:
+        """Check that 12-bit values are windowed before 8-bit conversion."""
         payload = self._build_16bit_tiff([0, 4095], (2, 1))
         upload = SimpleUploadedFile("scan.tif", payload, content_type="image/tiff")
 
@@ -72,5 +67,7 @@ class ScanTiffPreviewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         converted = Image.open(io.BytesIO(response.content))
-        self.assertEqual(converted.mode, "I;16")
-        self.assertEqual(converted.getpixel((1, 0)), 4095)
+        self.assertEqual(converted.mode, "L")
+        self.assertEqual(converted.getpixel((1, 0)), 255)
+        self.assertAlmostEqual(float(response["X-Window-Low"]), 40.95)
+        self.assertAlmostEqual(float(response["X-Window-High"]), 4054.05)
