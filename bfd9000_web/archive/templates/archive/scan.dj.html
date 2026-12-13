@@ -241,6 +241,20 @@
                 </div>
             </div>
         </div>
+        <dialog id="upload-progress-modal"
+                class="modal"
+                aria-labelledby="upload-progress-title"
+                aria-describedby="upload-progress-status">
+            <div class="modal-box">
+                <h3 id="upload-progress-title" class="font-bold text-lg mb-4"></h3>
+                <progress id="upload-progress-bar"
+                          class="progress progress-primary w-full"
+                          max="100"
+                          value="0"
+                          aria-label="Upload progress"></progress>
+                <p id="upload-progress-status" role="status" class="mt-2">0%</p>
+            </div>
+        </dialog>
         <dialog id="device-info-modal" class="modal">
             <div class="modal-box max-w-3xl">
                 <h3 class="font-bold text-lg mb-2">Scanner Device Info</h3>
@@ -262,6 +276,7 @@
 {% block head %}
     {{ block.super }}
     <script src="{% static 'archive/js/tiff-preview.js' %}"></script>
+    <script src="{% static 'archive/js/upload-progress.js' %}"></script>
     <script>
     // ========================================
     // STATE MANAGEMENT
@@ -339,16 +354,22 @@
         return await response.json();
     }
 
-    async function createRecord(encounterId, formData) {
-        const csrftoken = getCsrfToken();
+    function uploadFile(url, formData, message) {
+        return window.BFDUploadProgress.uploadWithProgress(
+            url, formData, getCsrfToken(), message, {
+                dialog: document.getElementById('upload-progress-modal'),
+                title: document.getElementById('upload-progress-title'),
+                status: document.getElementById('upload-progress-status'),
+                progress: document.getElementById('upload-progress-bar'),
+            }
+        );
+    }
 
-        const response = await fetch("{% url 'archive:api:encounter-records-list' encounter_pk='0' %}".replace('/0/', `/${encounterId}/`), {
-            method: 'POST',
-            headers: {
-                'X-CSRFToken': csrftoken
-            },
-            body: formData
-        });
+    async function createRecord(encounterId, formData) {
+        const response = await uploadFile(
+            "{% url 'archive:api:encounter-records-list' encounter_pk='0' %}".replace('/0/', `/${encounterId}/`),
+            formData, 'Uploading record…'
+        );
         if (!response.ok) {
             const error = await response.json();
             console.error('Record creation failed:', error);
@@ -358,15 +379,10 @@
     }
 
     async function createRecordViaPhysicalRecord(physicalRecordId, formData) {
-        const csrftoken = getCsrfToken();
         formData.append('physical_record', physicalRecordId);
-        const response = await fetch("{% url 'archive:api:digitalrecord-list' %}", {
-            method: 'POST',
-            headers: {
-                'X-CSRFToken': csrftoken
-            },
-            body: formData
-        });
+        const response = await uploadFile(
+            "{% url 'archive:api:digitalrecord-list' %}", formData, 'Uploading record…'
+        );
         if (!response.ok) {
             const error = await response.json();
             console.error('Record creation failed:', error);
@@ -385,13 +401,9 @@
         const formData = new FormData();
         formData.append('file', file);
 
-        const response = await fetch("{% url 'archive:scan_tiff_preview' %}", {
-            method: 'POST',
-            headers: {
-                'X-CSRFToken': getCsrfToken(),
-            },
-            body: formData,
-        });
+        const response = await uploadFile(
+            "{% url 'archive:scan_tiff_preview' %}", formData, 'Converting TIFF preview…'
+        );
 
         if (!response.ok) {
             let detail = `API error: ${response.status}`;
@@ -1358,6 +1370,8 @@
                 document.getElementById('uploaded-image').src = '';
                 document.getElementById('uploaded-image').classList.add('hidden');
                 document.getElementById('no-image-text').classList.remove('hidden');
+                updateSubmitButton();
+                return;
             }
         } else {
             state.requiresServerTransform = false;
