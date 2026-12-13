@@ -659,6 +659,15 @@ class Encounter(TimestampedModel):
         related_name="encounters_procedure",
         help_text="Procedure coding describing the encounter type",
     )
+    identifiers = models.ManyToManyField[Identifier, Any](  # pyright: ignore[reportExplicitAny]
+        Identifier,
+        blank=True,
+        related_name="encounters",
+        help_text=(
+            "External identifiers for this encounter, such as the source spreadsheet"
+            " row that created it"
+        ),
+    )
 
     class Meta(TimestampedModel.Meta):
         """Model metadata."""

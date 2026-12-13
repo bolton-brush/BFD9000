@@ -26,9 +26,47 @@ if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
 
     from archive.storage.boxtypes import BoxAuthType
-    from box_sdk_gen import BoxClient
+    from box_sdk_gen import BoxClient, FileFull, FolderMini, Items, WebLink
 
 logger = logging.getLogger(__name__)
+
+# Box returns a folder's contents in pages (100 items by default). This bounds how many
+# pages one listing may request, so a Box response that never signals the end can't
+# keep the listing going: 1,000 pages is 100,000 items, far more than any folder here.
+FOLDER_LISTING_MAX_PAGES: int = 1_000
+
+
+def _iter_folder_items(
+    client: BoxClient, folder_id: str
+) -> Iterator[FileFull | FolderMini | WebLink]:
+    """Yield every item in a Box folder, reading the listing page by page.
+
+    Stops at the last page: when Box reports no more items, returns an empty page, or
+    gives no total. Callers that stop iterating early (for example after finding a name)
+    request no further pages.
+
+    Yields:
+        Each file, folder or web link in the folder, in Box's listing order.
+
+    Raises:
+        RuntimeError: if the listing has more than FOLDER_LISTING_MAX_PAGES pages.
+
+    """
+    offset: int = 0
+    for _page in range(FOLDER_LISTING_MAX_PAGES):
+        page: Items = client.folders.get_folder_items(folder_id, offset=offset)
+        entries: list[FileFull | FolderMini | WebLink] = page.entries or []
+        yield from entries
+        offset += len(entries)
+        if not entries or not isinstance(page.total_count, int):
+            return
+        if offset >= page.total_count:
+            return
+    msg = (
+        f"Box folder {folder_id} has more than {FOLDER_LISTING_MAX_PAGES} pages of "
+        "items; stopped listing it"
+    )
+    raise RuntimeError(msg)
 
 
 @dataclass
@@ -100,14 +138,13 @@ class BoxStorageBackend(StorageBackend[Path, int]):
             The found item if found, or None
 
         """
-        items = client.folders.get_folder_items(parent_id)
         wanted_item_type = (
             FolderBaseTypeField.FOLDER if is_folder else FileBaseTypeField.FILE
         )
         found_item = next(
             (
                 item
-                for item in items.entries or []
+                for item in _iter_folder_items(client, parent_id)
                 if item.name == name and item.type == wanted_item_type
             ),
             None,
@@ -289,7 +326,7 @@ class BoxStorageBackend(StorageBackend[Path, int]):
         client = self._box_auth.get_client()
         parent_dir = self._resolve_path_to_id(client, path, is_folder=True)
 
-        items = client.folders.get_folder_items(parent_dir.id).entries or []
+        items = tuple(_iter_folder_items(client, parent_dir.id))
         return (
             [
                 path / entry.name

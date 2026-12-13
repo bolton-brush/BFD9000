@@ -8,6 +8,7 @@ This document defines the archive concepts and rationale used by the Django mode
     - [Subject](#subject)
     - [Encounter](#encounter)
       - [Encounter Date](#encounter-date)
+      - [Encounter Identifiers](#encounter-identifiers)
       - [Encounter Age](#encounter-age)
     - [ImagingStudy](#imagingstudy)
     - [Series](#series)
@@ -105,6 +106,21 @@ The encounter clearly happened at a specific point in time, and can be recorded 
 - actual_period_start_uncertain: True when actual_period_start is inferred from partial
   data
 - actual_period_end: Encounter end date. This is unknown and usually not used.
+
+#### Encounter Identifiers
+
+Like subjects and records, encounters have `identifiers`: external identifiers in the
+shared `Identifier` table, each a `system` URL and a `value`. Imports use them to record
+which source row created an encounter, so that importing the source again updates that
+encounter instead of creating another one:
+
+| Collection | `system`                                                                | `value`                                                              |
+| ---------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Bolton     | `https://orthodontics.case.edu/fhir/identifier-system/bolton-timepoint` | `<collectionid>\|<subjectid>\|<timepointnum>` from the TIMEPOINT CSV |
+
+These identifiers have `use = secondary`. One identifier belongs to one encounter; the
+importer enforces that, because the many-to-many field itself allows sharing. See
+[repeat imports](repeat_import.md).
 
 #### Encounter Age
 

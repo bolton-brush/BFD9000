@@ -6,6 +6,12 @@
   it first. The browser decodes the TIFF, so the file is uploaded once, on submit;
   previously it was uploaded twice, and the preview of a 14 MB scan took about 100
   seconds over the VPN. Other TIFFs still use the server preview (#130).
+- Re-importing the Bolton spreadsheets updates the encounters created the first time
+  instead of adding duplicates, also when a date was corrected. Encounters now have
+  identifiers, like subjects and records; each Bolton encounter records its TIMEPOINT
+  row as one. The new `link_bolton_timepoints` command links encounters imported earlier
+  to their rows (#121).
+- Box folder listings read every page instead of only the first 100 items.
 
 ## [0.3.0] - 2026-12-07
 

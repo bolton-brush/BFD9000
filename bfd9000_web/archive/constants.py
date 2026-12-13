@@ -35,6 +35,12 @@ SYSTEM_IDENTIFIER_BOLTON_PHYSICAL_RECORD = (
 SYSTEM_IDENTIFIER_BOLTON_DIGITAL_RECORD = (
     "https://orthodontics.case.edu/fhir/identifier-system/bolton-digital-record-id"
 )
+# Encounter identifier for one row of the Bolton TIMEPOINT spreadsheet. The value is
+# "<collectionid>|<subjectid>|<timepointnum>"; dates are not part of it, so a corrected
+# date in the spreadsheet still identifies the same encounter.
+SYSTEM_IDENTIFIER_BOLTON_TIMEPOINT = (
+    "https://orthodontics.case.edu/fhir/identifier-system/bolton-timepoint"
+)
 
 RECORD_TYPE_MODALITY_MAP = {
     # Map CWRU record type codes to DICOM modality codes.

@@ -8,6 +8,7 @@ record_types codings are intentionally empty at this point; they are populated
 at runtime by the `import_valuesets` management command from the external FHIR
 $expand endpoint (see constants.VALUESET_EXPAND_URLS).
 """
+
 from django.db import migrations
 
 SCT = "http://snomed.info/sct"
@@ -167,9 +168,24 @@ CODINGS = {
         (SCT, "ortho-visit", "Orthodontic Visit", ""),
     ],
     "skeletal-pattern": [
-        (SCT, "248292005", "Class I facial skeletal pattern", "Class I facial skeletal pattern (finding)"),
-        (SCT, "248293000", "Class II facial skeletal pattern", "Class II facial skeletal pattern (finding)"),
-        (SCT, "248294006", "Class III facial skeletal pattern", "Class III facial skeletal pattern (finding)"),
+        (
+            SCT,
+            "248292005",
+            "Class I facial skeletal pattern",
+            "Class I facial skeletal pattern (finding)",
+        ),
+        (
+            SCT,
+            "248293000",
+            "Class II facial skeletal pattern",
+            "Class II facial skeletal pattern (finding)",
+        ),
+        (
+            SCT,
+            "248294006",
+            "Class III facial skeletal pattern",
+            "Class III facial skeletal pattern (finding)",
+        ),
     ],
     "race": [
         (RACE, "2106-3", "White", "White"),
@@ -237,7 +253,6 @@ def seed_reverse(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("archive", "0001_initial"),
     ]
