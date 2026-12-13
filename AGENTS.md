@@ -34,12 +34,14 @@ the build system.
 
 ## Reference
 
-- **Main API spec**: [api_requirements.md](./bfd9000_web/docs/api_requirements.md)
-- **Data model spec**: [data_model.md](./bfd9000_web/docs/data_model.md)
+- **Main API spec**:
+  [API requirements](./documentation/specifications/api/requirements.md)
+- **Data model spec**: [Data model](./documentation/specifications/data-model.md)
 
 ## Data Model
 
-- Follow the archive hierarchy documented in `bfd9000_web/docs/data_model.md`:
+- Follow the archive hierarchy documented in
+  `documentation/specifications/data-model.md`:
   - `Encounter -> ImagingStudy -> Series -> Record`
 - Keep field ownership strict:
   - `record_type` belongs to `Series`
@@ -74,8 +76,8 @@ the build system.
 For running linters, checkers, and tests, see `Code Cleanliness` within `README.md` in
 order to run `ruff`, `mypy`, and `basedpyright`.
 
-Whenever a large change is made, documenting it in `./bfd9000_web/docs` is good
-practice.
+Whenever a large change is made, documenting it in `./documentation/specifications` is
+good practice.
 
 - Include the collection in the subjects view
 - Subject:
@@ -95,7 +97,7 @@ practice.
       verify, click submit -> POST new record
     - Docs for the AI endpoint are stored at <https://wingate.case.edu/bfd9020/docs#/>
 
-REFERENCE THE API IN bfd9000_web/docs/api_requirements.md
+REFERENCE THE API IN documentation/specifications/api/requirements.md
 
 ## Database Compatibility
 

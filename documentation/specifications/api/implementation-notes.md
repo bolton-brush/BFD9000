@@ -1,7 +1,12 @@
 # API Implementation Notes
 
+**Status: historical discrepancy notes, not a verified description of current code.**
+Relocation preserves the record; it does not endorse all workarounds below. Check
+current models, serializers, routes and the [specification index](../README.md) before
+using a claimed implementation difference as a contract.
+
 This document describes discrepancies between the API specification
-(`api_requirements.md`) and the current backend implementation.
+([API requirements](requirements.md)) and the current backend implementation.
 
 ## Subject API
 
@@ -98,7 +103,7 @@ the proxy, is registered directly in `archive/urls.py` as `archive:scan_tiff_pre
 and is unrelated to BFD9020.
 
 Templates reverse all of these with `{% url %}` instead of building URL strings in
-JavaScript; see "Client-side URL Construction" in `api_requirements.md`.
+JavaScript; see "Client-side URL Construction" in [API requirements](requirements.md).
 
 ### Proxy endpoints
 

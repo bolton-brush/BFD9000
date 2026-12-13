@@ -1,0 +1,42 @@
+flowchart TD
+  %% Focused wizard design; simulated driver and browser-local persistence only.
+  outside["Outside scanning: illustrative prior view"]
+  newLocation["Choose another location when safe"]
+  resume["Restore exact outstanding task or existing job"]
+  subgraph wizard["Focused scanning wizard: no archive navigation or other work"]
+    location["New session: enter Box and Layer"]
+    queue{"Next eligible model?"}
+    ready["Large subject, age, jaw, location; positioning figure and close-door instructions"]
+    scan["Scan: one primary action"]
+    running["Scanning / Saving; upcoming models shown only while waiting"]
+    saved{"Save confirmed?"}
+    completed["Safe-to-open; remove and return model"]
+    next["Model returned - next"]
+    problem["There's a problem: Missing / Broken with reason; not scanned"]
+    retry["Retry saving existing capture"]
+    done["Queue exhausted or inventory unknown; explain distinction"]
+    exit["Exit scanning: confirm pause or confirm return and finish"]
+  end
+  outside -->|Start| location
+  outside -->|Resume| resume
+  outside --> newLocation --> location
+  resume -->|Location unknown| location
+  resume -->|Ready task| ready
+  resume -->|Outstanding job| running
+  resume -->|Removal still due| completed
+  resume -->|Save failed| retry
+  location --> queue
+  queue -->|Yes| ready --> scan --> running --> saved
+  queue -->|No| done
+  ready -->|Secondary problem action| problem --> queue
+  saved -->|Pending| running
+  saved -->|Failed| retry --> running
+  saved -->|Yes| completed --> next --> queue
+  ready --> exit
+  running --> exit
+  completed --> exit
+  retry --> exit
+  done --> exit
+  exit -->|Cancel| resume
+  exit -->|Preserve task or confirmed return| outside
+  outside -.->|Other collection work; demo controls| outside

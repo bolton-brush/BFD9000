@@ -1,3 +1,8 @@
+# Historical planning record
+
+Retained for provenance, not current scope or an active work queue. Use the
+[architecture](../architecture/README.md) and current issues for delivery decisions.
+
 # BFD9000 Issue Triage and MVP Planning
 
 **Date:** 2026-02-26\

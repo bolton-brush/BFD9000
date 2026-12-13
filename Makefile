@@ -12,7 +12,7 @@ build-test-docker: ## Build test Docker image with compose
 	load-podman
 	podman-compose -f $(COMPOSE_FILE) build
 
-set-media-volume-permissions: ## Set permissions for media volume to allow non-root access: see dockers.md
+set-media-volume-permissions: ## Set media volume permissions; see documentation/operations/container-troubleshooting.md
 	podman run --rm -v bfd9000_media_volume:/data alpine sh -c "chown -R 1000:1000 /data"
 
 run-test-docker: set-media-volume-permissions ## Run test Docker stack with compose

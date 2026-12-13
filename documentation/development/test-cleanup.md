@@ -1,5 +1,9 @@
 # Test Media File Cleanup
 
+These are retained implementation notes, relocated from the application docs. Code paths
+below are relative to `bfd9000_web/`; execute `manage.py` commands there. Their
+relocation is not a new verification of every test class or filesystem assertion.
+
 ## Overview
 
 Tests now automatically clean up uploaded media files using a temporary directory that

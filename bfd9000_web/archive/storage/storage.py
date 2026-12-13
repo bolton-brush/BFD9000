@@ -159,7 +159,7 @@ class StorageBackend[PathType, FileHandle](ABC):
 
         This is a low-level storage capability, not authorization to remove archival
         data. Callers must follow the deletion policy documented in
-        ``docs/storage_layer/storage_layer.md``.
+        ``documentation/specifications/storage/storage-layer.md``.
 
         Args:
             path: The file or directory to delete
@@ -202,7 +202,7 @@ class StorageBackend[PathType, FileHandle](ABC):
 
         This is a low-level storage capability, not authorization to remove archival
         data. Callers must follow the deletion policy documented in
-        ``docs/storage_layer/storage_layer.md``.
+        ``documentation/specifications/storage/storage-layer.md``.
 
         Args:
             path: The directory to delete

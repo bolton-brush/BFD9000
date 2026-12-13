@@ -1,5 +1,12 @@
 # API Requirements for Frontend
 
+**Status:** detailed API requirements with both current and planned behavior. This file
+was relocated without changing endpoint implementation. The
+[specification index](../README.md#reconciliation-status) identifies contracts still
+needing alignment with the collection architecture. In particular, historical PACS
+statuses/upload assumptions below do not make a PACS a milestone-1 prerequisite; the
+[working archive contract](../../architecture/record-storage.md) uses DICOM in Box.
+
 - [API Requirements for Frontend](#api-requirements-for-frontend)
   - [UC01: Add New Records - API Requirements](#uc01-add-new-records---api-requirements)
     - [Complete Workflow for UC01](#complete-workflow-for-uc01)
@@ -63,8 +70,8 @@
     - [AI Classification](#ai-classification)
     - [Total Endpoints: 24](#total-endpoints-24)
 
-Based on the use cases defined in `use_cases.md`, the following API endpoints are
-required to support the frontend workflow.
+Based on the use cases defined in [use cases](../use-cases.md), the following API
+endpoints are required to support the frontend workflow.
 
 **Note**: UC03 (Record maintenance and administration) will use Django's built-in admin
 interface and does not require custom API endpoints.

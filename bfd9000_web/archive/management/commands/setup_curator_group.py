@@ -15,7 +15,7 @@ class Command(BaseCommand):
         "Create or update the Curator group with required add/change permissions. "
         "Safe to rerun: removes delete_* and auth.* permissions on each run, "
         "but does not remove other manually granted permissions. "
-        "See docs/permissions.md for the full policy."
+        "See documentation/specifications/permissions.md for the full policy."
     )
 
     def handle(self, *_, **__):

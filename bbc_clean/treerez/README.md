@@ -54,4 +54,4 @@ options:
 ```
 
 You can find more details in the
-[treerez logbook](/documentation/treerez_logbook.ipynb).
+[TreeRez logbook](../../documentation/treerez_logbook.ipynb).
