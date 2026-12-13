@@ -854,6 +854,84 @@ class Series(TimestampedModel):
 
 
 @final
+class SourceIntake(TimestampedModel):
+    """One provider content version, retained even without a clinical match.
+
+    Paths are evidence, not identity. Clinical decisions belong to explicit
+    curator actions; discovering the same version cannot replace them.
+    """
+
+    if TYPE_CHECKING:
+        physical_record_id: int | None = None
+        digital_record_id: int | None = None
+
+    source_system = models.CharField[str, str](max_length=64)
+    source_root = models.CharField[str, str](max_length=255)
+    source_file_id = models.CharField[str, str](max_length=255)
+    source_version_id = models.CharField[str, str](max_length=255)
+    original_filename = models.TextField[str, str]()
+    source_path = models.TextField[str, str]()
+    physical_record: models.ForeignKey[PhysicalRecord | None, PhysicalRecord | None] = (
+        models.ForeignKey(
+            "PhysicalRecord", on_delete=models.PROTECT, null=True, blank=True
+        )
+    )
+    digital_record: models.ForeignKey[DigitalRecord | None, DigitalRecord | None] = (
+        models.ForeignKey(
+            "DigitalRecord", on_delete=models.PROTECT, null=True, blank=True
+        )
+    )
+    proposals = models.JSONField(default=dict, blank=True)
+    eligibility = models.CharField[str, str](
+        max_length=16,
+        default="blocked",
+        choices=[("blocked", "Blocked"), ("eligible", "Eligible")],
+    )
+    needs_review = models.BooleanField[bool, bool](default=True)
+    review_reasons = models.JSONField(default=list, blank=True)
+    profile = models.CharField[str, str](max_length=64, blank=True)
+    content_sha256 = models.CharField[str, str](max_length=64, blank=True)
+    metadata_revision = models.CharField[str, str](max_length=64, blank=True)
+    metadata_snapshot = models.JSONField[dict[str, object]](default=dict, blank=True)
+
+    class Meta(TimestampedModel.Meta):
+        """Portable identity constraint; unmatched entries are never hidden."""
+
+        constraints: ClassVar[ConstraintListType] = (
+            models.UniqueConstraint(
+                fields=[
+                    "source_system",
+                    "source_root",
+                    "source_file_id",
+                    "source_version_id",
+                ],
+                name="unique_source_intake_version",
+            ),
+        )
+
+
+@final
+class SourceIntakeEvent(TimestampedModel):
+    """Audited observation or decision with its original provenance snapshot."""
+
+    if TYPE_CHECKING:
+        intake_id: int = -1
+
+    actor = models.CharField[str, str](max_length=255, blank=True)
+    intake = models.ForeignKey[SourceIntake, SourceIntake](
+        SourceIntake, on_delete=models.PROTECT, related_name="events"
+    )
+    action = models.CharField[str, str](max_length=32)
+    reason = models.TextField[str, str](blank=True)
+    snapshot = models.JSONField(default=dict)
+
+    class Meta(TimestampedModel.Meta):
+        """Keep events in creation order, including equal timestamps."""
+
+        ordering: ClassVar[Sequence[str]] = ("created_at", "pk")
+
+
+@final
 class Endpoint(TimestampedModel):
     """Configurable archive destination for one or more record copies."""
 
