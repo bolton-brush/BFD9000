@@ -55,6 +55,13 @@ DICOM adoption is itself an objective: researchers should use DICOM objects and 
 data model to obtain and work with the images. Researcher image downloads are
 DICOM-only. A choice of delivery interface does not change that objective.
 
+## Repository organization
+
+The [repository structure proposal](repository-structure-proposal.md) separates the
+maintained application, product specifications and historical research. It records the
+proposed ownership transfers to BFD9020 and RGWizard, the legacy-tool disposition and
+verification gates. It is not an implemented reorganization.
+
 ## Historical sketches
 
 The original whiteboards are historical context, not the current component structure or
