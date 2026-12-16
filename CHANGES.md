@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.1] - 2026-12-16
 
 - Block Create Record with an upload-progress dialog during server TIFF preview
   conversion and Submit. Show the percentage sent, then “Processing…” while the server
