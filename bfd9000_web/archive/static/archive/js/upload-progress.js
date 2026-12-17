@@ -33,7 +33,12 @@
                 xhr.onload = () => {
                     try {
                         const body = [204, 205, 304].includes(xhr.status) ? null : xhr.response;
-                        resolve(new Response(body, { status: xhr.status }));
+                        const headers = new Headers();
+                        for (const name of ['X-Window-Low', 'X-Window-High']) {
+                            const value = xhr.getResponseHeader(name);
+                            if (value !== null) headers.set(name, value);
+                        }
+                        resolve(new Response(body, { status: xhr.status, headers }));
                     } catch (error) {
                         reject(error);
                     }

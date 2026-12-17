@@ -1315,6 +1315,8 @@ class DigitalRecord(TimestampedModel):
         help_text="Compressed preview image (target 20 KB, hard limit 100 KB JPEG). "
         + "Persists for browse UX.",
     )
+    window_low = models.FloatField[float | None, float | None](null=True, blank=True)
+    window_high = models.FloatField[float | None, float | None](null=True, blank=True)
     patient_orientation = models.CharField[str, str](
         max_length=16,
         blank=True,

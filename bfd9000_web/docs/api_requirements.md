@@ -368,6 +368,8 @@ communicates with the bridge, receives the file, and then uploads it to BFD9000.
   - `file` (file upload, required): PNG or STL file from scanner
   - `thumbnail_preview` (file upload, optional): preprocessed preview PNG from UI
     pipeline; used as thumbnail source when provided
+  - `window_low`, `window_high` (numbers, optional together): ordered grayscale display
+    limits in 0–65535 sample units; see [display windows](preview_windows.md).
   - `record_type` (string, required): value from `/api/valuesets/?type=record_types`
   - `orientation` (string, required): value from `/api/valuesets/?type=orientations`
   - `modality` (string, optional): value from `/api/valuesets/?type=modalities` (if

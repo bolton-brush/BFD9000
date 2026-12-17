@@ -355,7 +355,9 @@ Additional rules:
 - Thumbnails are generated at upload only for raster image files (PNG, TIFF, JPEG). No
   thumbnail is generated for 3D file types (STL, PLY, OBJ).
 - Upload clients may provide an optional preprocessed preview image
-  (`thumbnail_preview`) to be compressed and stored as the thumbnail.
+  (`thumbnail_preview`) to be compressed and stored as the thumbnail. Optional
+  `DigitalRecord.window_low` and `window_high` retain the grayscale display limits
+  without modifying the source file; see [display windows](preview_windows.md).
 - The thumbnail endpoint serves the persisted thumbnail only; it does not generate
   previews on demand.
 - If no thumbnail exists for a `DigitalRecord`, the API and UI return a static fallback

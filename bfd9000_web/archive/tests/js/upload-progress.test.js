@@ -18,6 +18,7 @@ function setup() {
         headers: {},
         open(method, url) { this.method = method; this.url = url; },
         setRequestHeader(name, value) { this.headers[name] = value; },
+        getResponseHeader() { return null; },
         send(body) { this.body = body; },
     };
     const pending = uploadWithProgress('/upload/', 'form data', 'csrf', 'Uploading record…', ui, () => xhr);
