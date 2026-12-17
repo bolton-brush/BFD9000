@@ -5,7 +5,9 @@
 - Stretch TIFF previews, AI input and thumbnails between the film area's 1st and 99th
   percentiles. Save the display window with new records without changing original files
   (#135).
-
+- Block Create Record with an upload-progress dialog during server TIFF preview
+  conversion and Submit. Show the percentage sent, then “Processing…” while the server
+  finishes; errors close the dialog and leave form values available for retry (#129).
 - Show the preview of an uncompressed grayscale TIFF on Create Record without uploading
   it first. The browser decodes the TIFF, so the file is uploaded once, on submit;
   previously it was uploaded twice, and the preview of a 14 MB scan took about 100
